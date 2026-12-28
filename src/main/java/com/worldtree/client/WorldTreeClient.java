@@ -1,0 +1,114 @@
+package com.worldtree.client;
+
+import com.worldtree.TreeEffects;
+import com.worldtree.WorldTreeMod;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+/** Client side of the mod: keeps one {@link TreeGlow} per tree and draws the effects around it. */
+@Mod(value = WorldTreeMod.MODID, dist = Dist.CLIENT)
+public final class WorldTreeClient {
+    static SpriteSet motes, runes, frost, petals;
+
+    private final List<TreeGlow> trees = new ArrayList<>();
+    private final List<LightRing> rings = new ArrayList<>();
+    private TreeEffects.Trees shown;
+
+    public WorldTreeClient(IEventBus modBus) {
+        modBus.addListener(this::registerParticles);
+        NeoForge.EVENT_BUS.addListener(this::onTick);
+        NeoForge.EVENT_BUS.addListener(this::onRender);
+        NeoForge.EVENT_BUS.addListener(this::onLogout);
+    }
+
+    private void registerParticles(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(WorldTreeMod.MOTE.get(), sprites -> provider(motes = sprites));
+        event.registerSpriteSet(WorldTreeMod.RUNE.get(), sprites -> provider(runes = sprites));
+        event.registerSpriteSet(WorldTreeMod.FROST.get(), sprites -> provider(frost = sprites));
+        event.registerSpriteSet(WorldTreeMod.PETAL.get(), sprites -> provider(petals = sprites));
+    }
+
+    /** Only used by the /particle command; the effects set up their own particles. */
+    private static ParticleProvider<SimpleParticleType> provider(SpriteSet sprites) {
+        return (type, level, x, y, z, dx, dy, dz) -> new GlowParticle(level, x, y, z, sprites).moving(dx, dy, dz);
+    }
+
+    private void onTick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null || mc.player == null || mc.isPaused()) return;
+
+        if (shown != TreeEffects.received) update(TreeEffects.received);
+        for (TreeEffects.TierUp up; (up = TreeEffects.receivedTierUps.poll()) != null; ) {
+            LightRing ring = new LightRing(up);
+            ring.playSounds(level, mc.player);
+            rings.add(ring);
+        }
+        rings.removeIf(LightRing::tick);
+        if (shown == null || shown.dimension() != level.dimension()) return;
+        for (TreeGlow tree : trees) {
+            tree.tick(level);
+            Mood.of(tree.view.species()).tick(mc, level, tree);
+        }
+    }
+
+    private void update(TreeEffects.Trees next) {
+        List<TreeGlow> old = new ArrayList<>(trees);
+        boolean sameDimension = shown != null && shown.dimension() == next.dimension();
+        trees.clear();
+        for (TreeEffects.View view : next.views()) {
+            TreeGlow tree = null;
+            for (TreeGlow o : old) {
+                if (sameDimension && o.view.origin().equals(view.origin()) && o.view.seed() == view.seed()) tree = o;
+            }
+            if (tree == null) tree = new TreeGlow(view);
+            else tree.update(view);
+            trees.add(tree);
+        }
+        shown = next;
+    }
+
+    private void onRender(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER) return;
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || trees.isEmpty() && rings.isEmpty()) return;
+        Glow glow = new Glow(event);
+        if (shown != null && shown.dimension() == level.dimension()) {
+            for (TreeGlow tree : trees) tree.render(glow, level);
+        }
+        for (LightRing ring : rings) ring.render(glow, level);
+        glow.finish();
+    }
+
+    private void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        trees.clear();
+        rings.clear();
+        shown = null;
+        TreeEffects.received = null;
+        TreeEffects.receivedTierUps.clear();
+    }
+
+    /** 0 by day, 1 at night, with a soft change at dusk and dawn. */
+    static float night(ClientLevel level) {
+        float time = level.getDayTime() % 24_000;
+        return Math.clamp(Math.min((time - 12_300) / 1_200, (23_700 - time) / 1_200), 0f, 1f);
+    }
+
+    static double flatDistance(BlockPos origin, double x, double z) {
+        return Math.hypot(x - origin.getX() - 0.5, z - origin.getZ() - 0.5);
+    }
+}

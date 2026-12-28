@@ -32,7 +32,9 @@ public final class TreeEvents {
         for (WorldTree tree : data.trees) {
             if (check && tree.isFed() && level.isLoaded(tree.origin)) tree.countWater(level);
             if (tree.tick(level)) data.setDirty();
+            tree.bloom(level);
         }
+        if (level.getGameTime() % 20 == 0) TreeEffects.sync(level, data);
     }
 
     /** Right-click the base: bone meal feeds it (sneak for the whole stack), empty hand reads it. */
@@ -60,6 +62,7 @@ public final class TreeEvents {
             }
         }
         tree.countWater(level);
+        TreeEffects.sync(level, data); // so the veins flare up straight away
         player.displayClientMessage(status(tree), true);
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);

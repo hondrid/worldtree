@@ -3,6 +3,10 @@ package com.worldtree;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -21,6 +25,13 @@ public class WorldTreeMod {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
 
+    private static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(Registries.PARTICLE_TYPE, MODID);
+
+    public static final Supplier<SimpleParticleType> MOTE = PARTICLES.register("mote", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> RUNE = PARTICLES.register("rune", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> FROST = PARTICLES.register("frost", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> PETAL = PARTICLES.register("petal", () -> new SimpleParticleType(false));
+
     /** One sapling per species, in the order of the enum. */
     private static final List<DeferredItem<BlockItem>> SAPLING_ITEMS = new ArrayList<>();
 
@@ -36,6 +47,8 @@ public class WorldTreeMod {
     public WorldTreeMod(IEventBus modBus) {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
+        PARTICLES.register(modBus);
+        modBus.addListener(TreeEffects::register);
         modBus.addListener(this::addToCreativeTab);
 
         NeoForge.EVENT_BUS.addListener(TreeEvents::onLevelTick);

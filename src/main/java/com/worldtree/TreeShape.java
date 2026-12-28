@@ -88,17 +88,31 @@ public final class TreeShape {
         blob(out, random, 0.5, 7.0, 0.5, 2.8, 1.2);
     }
 
-    private static void trunk(Map<Pos, Kind> out, Species species, int tier) {
+    /** Highest trunk block. Spruce and birch run nearly to the tip; cherry forks low; the rest branch out below it. */
+    public static int trunkTop(Species species, int tier) {
         int height = species.height(tier);
+        return switch (species) {
+            case SPRUCE -> height - 2;
+            case BIRCH -> height * 9 / 10;
+            case CHERRY -> height * 2 / 5;
+            default -> height * 4 / 5;
+        };
+    }
+
+    /** Trunk radius at a height above the sapling. Only a rough guide for the leaning cherry. */
+    public static double trunkRadiusAt(Species species, int tier, int y) {
         double base = species.trunkRadius(tier);
+        double up = Math.max(0, y) / (double) species.height(tier);
+        double flare = Math.max(0, 1 - up / 0.12) * base * 0.45;
+        return base * (1 - (species == Species.SPRUCE ? 0.85 : 0.5) * up) + flare;
+    }
+
+    private static void trunk(Map<Pos, Kind> out, Species species, int tier) {
         double c = species.center;
-        // Spruce and birch run nearly to the tip; the others branch out below it.
-        int top = species == Species.SPRUCE ? height - 2 : species == Species.BIRCH ? height * 9 / 10 : height * 4 / 5;
+        int top = trunkTop(species, tier);
         // Starts below ground so uneven terrain does not leave the trunk floating.
         for (int y = -3; y <= top; y++) {
-            double up = Math.max(0, y) / (double) height;
-            double flare = Math.max(0, 1 - up / 0.12) * base * 0.45;
-            double r = base * (1 - (species == Species.SPRUCE ? 0.85 : 0.5) * up) + flare;
+            double r = trunkRadiusAt(species, tier, y);
             int reach = (int) Math.ceil(r) + 1;
             for (int x = -reach; x <= reach; x++)
                 for (int z = -reach; z <= reach; z++) {

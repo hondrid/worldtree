@@ -26,6 +26,7 @@ public final class WorldTree {
     int water;         // last water count, not saved
     boolean forced;    // set by /worldtree finish
     long lastDayTime;
+    private int bloomAge = -1; // ticks since the last tier-up while flowers open, not saved
     private List<TreeShape.Voxel> plan; // rebuilt from seed when needed
 
     WorldTree(Species species, BlockPos origin, long seed, long dayTime) {
@@ -98,8 +99,39 @@ public final class WorldTree {
             placed = 0;
             forced = false;
             plan = null;
+            bloomAge = 0;
+            TreeEffects.tierUp(level, this);
         }
         return true;
+    }
+
+    /** Opens a few flowers on bare grass as the ring of light passes over it. */
+    void bloom(ServerLevel level) {
+        if (bloomAge < 0) return;
+        double radius = bloomAge++ * TreeEffects.RING_SPEED;
+        if (radius > TreeEffects.ringRadius(species, tier)) {
+            bloomAge = -1;
+            return;
+        }
+        if (radius < species.trunkRadius(tier) + 1 || level.random.nextInt(3) == 0) return;
+        double angle = level.random.nextDouble() * Math.PI * 2;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(
+                origin.getX() + (int) Math.round(Math.cos(angle) * radius), origin.getY() + 6,
+                origin.getZ() + (int) Math.round(Math.sin(angle) * radius));
+        if (!level.isLoaded(pos)) return;
+        for (int i = 0; i < 13 && level.getBlockState(pos).isAir(); i++) pos.move(0, -1, 0);
+        if (!level.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return;
+        pos.move(0, 1, 0);
+        if (level.getBlockState(pos).isAir()) {
+            level.setBlock(pos.immutable(), Palette.of(species).flower().defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    TreeEffects.View view() {
+        TreeEffects.Vigor vigor = isMature() ? TreeEffects.Vigor.MATURE
+                : !isFed() ? TreeEffects.Vigor.RESTING
+                : forced || hasWater() ? TreeEffects.Vigor.GROWING : TreeEffects.Vigor.THIRSTY;
+        return new TreeEffects.View(origin, species, seed, tier, bonemeal, vigor);
     }
 
     /** Places the whole of tier 1 at once, like a vanilla sapling. */

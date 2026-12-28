@@ -1,0 +1,1344 @@
+diff --git a/README.md b/README.md
+index d186bd2..a4b0956 100644
+--- a/README.md
++++ b/README.md
+@@ -22,6 +22,13 @@ Heights below are for dark oak; other kinds differ (see `Species.java`). Costs a
+ 
+ Water counts from 6 below the sapling to 2 above. Balance numbers are in `Tiers.java`.
+ 
++## Effects
++All drawn on the client; the only blocks they place are a few flowers on bare grass at each tier-up.
++- Sap veins on the trunk beat like a heart. They flare when fed, dim when thirsty, and shine while growing.
++- Each kind has its own air, sap colour and tier-up flower. Edit them in `client/Mood.java` and `Palette.java`.
++- Reaching a tier rings a bell and rolls a ring of light over the ground. The last tier also raises a beam.
++- Specks follow the vanilla Particles setting, and sounds follow the Ambient/Environment volume.
++
+ ## Known limits of this version
+ - Natural water (ocean, river) counts, so planting on a shore is easy mode.
+ - Leaves do not decay after the tree is chopped.
+diff --git a/gradle.properties b/gradle.properties
+index 0654f95..20d271e 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -32,7 +32,7 @@ mod_name=World Tree
+ # The license of the mod. Review your options at https://choosealicense.com/. All Rights Reserved is the default.
+ mod_license=All Rights Reserved
+ # The mod version. See https://semver.org/
+-mod_version=0.1.1
++mod_version=0.2.0
+ # The group ID for the mod. It is only important when publishing as an artifact to a Maven repository.
+ # This should match the base package used for the mod sources.
+ # See https://maven.apache.org/guides/mini/guide-naming-conventions.html
+diff --git a/src/main/java/com/worldtree/Palette.java b/src/main/java/com/worldtree/Palette.java
+index 59d16ab..00854e4 100644
+--- a/src/main/java/com/worldtree/Palette.java
++++ b/src/main/java/com/worldtree/Palette.java
+@@ -5,22 +5,22 @@ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+ 
+-/** The vanilla blocks each species is built from. */
+-record Palette(Block log, Block wood, Block leaves, Block sapling, TagKey<Block> logs) {
+-    static Palette of(Species species) {
++/** The vanilla blocks each species is built from, and the flower that blooms when it reaches a new tier. */
++public record Palette(Block log, Block wood, Block leaves, Block sapling, Block flower, TagKey<Block> logs) {
++    public static Palette of(Species species) {
+         return switch (species) {
+             case DARK_OAK -> new Palette(Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_WOOD, Blocks.DARK_OAK_LEAVES,
+-                    Blocks.DARK_OAK_SAPLING, BlockTags.DARK_OAK_LOGS);
++                    Blocks.DARK_OAK_SAPLING, Blocks.ALLIUM, BlockTags.DARK_OAK_LOGS);
+             case OAK -> new Palette(Blocks.OAK_LOG, Blocks.OAK_WOOD, Blocks.OAK_LEAVES,
+-                    Blocks.OAK_SAPLING, BlockTags.OAK_LOGS);
++                    Blocks.OAK_SAPLING, Blocks.DANDELION, BlockTags.OAK_LOGS);
+             case BIRCH -> new Palette(Blocks.BIRCH_LOG, Blocks.BIRCH_WOOD, Blocks.BIRCH_LEAVES,
+-                    Blocks.BIRCH_SAPLING, BlockTags.BIRCH_LOGS);
++                    Blocks.BIRCH_SAPLING, Blocks.LILY_OF_THE_VALLEY, BlockTags.BIRCH_LOGS);
+             case SPRUCE -> new Palette(Blocks.SPRUCE_LOG, Blocks.SPRUCE_WOOD, Blocks.SPRUCE_LEAVES,
+-                    Blocks.SPRUCE_SAPLING, BlockTags.SPRUCE_LOGS);
++                    Blocks.SPRUCE_SAPLING, Blocks.BLUE_ORCHID, BlockTags.SPRUCE_LOGS);
+             case JUNGLE -> new Palette(Blocks.JUNGLE_LOG, Blocks.JUNGLE_WOOD, Blocks.JUNGLE_LEAVES,
+-                    Blocks.JUNGLE_SAPLING, BlockTags.JUNGLE_LOGS);
++                    Blocks.JUNGLE_SAPLING, Blocks.ORANGE_TULIP, BlockTags.JUNGLE_LOGS);
+             case CHERRY -> new Palette(Blocks.CHERRY_LOG, Blocks.CHERRY_WOOD, Blocks.CHERRY_LEAVES,
+-                    Blocks.CHERRY_SAPLING, BlockTags.CHERRY_LOGS);
++                    Blocks.CHERRY_SAPLING, Blocks.PINK_TULIP, BlockTags.CHERRY_LOGS);
+         };
+     }
+ }
+diff --git a/src/main/java/com/worldtree/Species.java b/src/main/java/com/worldtree/Species.java
+index bf1b39a..f30833e 100644
+--- a/src/main/java/com/worldtree/Species.java
++++ b/src/main/java/com/worldtree/Species.java
+@@ -24,7 +24,7 @@ public enum Species {
+ 
+     public final String saplingId;
+     /** Trunk centre within the sapling's block: 0.5 gives the dark oak 2x2. */
+-    final double center;
++    public final double center;
+     private final int[] height, crown, branches, root;
+     private final double[] trunk;
+ 
+@@ -40,7 +40,7 @@ public enum Species {
+ 
+     public int height(int tier) { return height[tier - 1]; }
+     public double trunkRadius(int tier) { return trunk[tier - 1]; }
+-    int crownRadius(int tier) { return crown[tier - 1]; }
++    public int crownRadius(int tier) { return crown[tier - 1]; }
+     int branches(int tier) { return branches[tier - 1]; }
+-    int rootLength(int tier) { return root[tier - 1]; }
++    public int rootLength(int tier) { return root[tier - 1]; }
+ }
+diff --git a/src/main/java/com/worldtree/TreeEffects.java b/src/main/java/com/worldtree/TreeEffects.java
+new file mode 100644
+index 0000000..d30b52e
+--- /dev/null
++++ b/src/main/java/com/worldtree/TreeEffects.java
+@@ -0,0 +1,105 @@
++package com.worldtree;
++
++import java.util.ArrayDeque;
++import java.util.List;
++import java.util.Map;
++import java.util.Queue;
++import java.util.WeakHashMap;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.network.FriendlyByteBuf;
++import net.minecraft.network.chat.Component;
++import net.minecraft.network.codec.ByteBufCodecs;
++import net.minecraft.network.codec.StreamCodec;
++import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.resources.ResourceLocation;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.world.level.Level;
++import net.neoforged.neoforge.network.PacketDistributor;
++import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
++import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
++import net.neoforged.neoforge.network.registration.PayloadRegistrar;
++
++/** Tells clients about the trees. Everything they draw from it lives in the client package. */
++public final class TreeEffects {
++    /** Blocks per tick that the tier-up ring travels. */
++    public static final double RING_SPEED = 0.6;
++
++    public enum Vigor { RESTING, THIRSTY, GROWING, MATURE }
++
++    /** What a client needs to know about one tree. */
++    public record View(BlockPos origin, Species species, long seed, int tier, int bonemeal, Vigor vigor) {
++        static final StreamCodec<FriendlyByteBuf, View> CODEC = StreamCodec.composite(
++                BlockPos.STREAM_CODEC, View::origin,
++                NeoForgeStreamCodecs.enumCodec(Species.class), View::species,
++                ByteBufCodecs.VAR_LONG, View::seed,
++                ByteBufCodecs.VAR_INT, View::tier,
++                ByteBufCodecs.VAR_INT, View::bonemeal,
++                NeoForgeStreamCodecs.enumCodec(Vigor.class), View::vigor,
++                View::new);
++    }
++
++    /** Every tree in the player's dimension. */
++    public record Trees(ResourceKey<Level> dimension, List<View> views) implements CustomPacketPayload {
++        static final Type<Trees> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(WorldTreeMod.MODID, "trees"));
++        static final StreamCodec<FriendlyByteBuf, Trees> CODEC = StreamCodec.composite(
++                ResourceKey.streamCodec(Registries.DIMENSION), Trees::dimension,
++                View.CODEC.apply(ByteBufCodecs.list()), Trees::views,
++                Trees::new);
++
++        @Override
++        public Type<Trees> type() { return TYPE; }
++    }
++
++    /** One tree has just finished growing into {@code tier}. */
++    public record TierUp(BlockPos origin, Species species, int tier) implements CustomPacketPayload {
++        static final Type<TierUp> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(WorldTreeMod.MODID, "tier_up"));
++        static final StreamCodec<FriendlyByteBuf, TierUp> CODEC = StreamCodec.composite(
++                BlockPos.STREAM_CODEC, TierUp::origin,
++                NeoForgeStreamCodecs.enumCodec(Species.class), TierUp::species,
++                ByteBufCodecs.VAR_INT, TierUp::tier,
++                TierUp::new);
++
++        @Override
++        public Type<TierUp> type() { return TYPE; }
++    }
++
++    // Filled on the client's main thread and read by its tick. Kept here, free of client classes,
++    // so that a dedicated server can load this file.
++    public static Trees received;
++    public static final Queue<TierUp> receivedTierUps = new ArrayDeque<>();
++
++    private static final Map<ServerPlayer, Trees> SENT = new WeakHashMap<>();
++
++    static void register(RegisterPayloadHandlersEvent event) {
++        PayloadRegistrar registrar = event.registrar("1");
++        registrar.playToClient(Trees.TYPE, Trees.CODEC, (payload, context) -> received = payload);
++        registrar.playToClient(TierUp.TYPE, TierUp.CODEC, (payload, context) -> receivedTierUps.add(payload));
++    }
++
++    /** Sends the trees to each player who has not already got this exact list. */
++    static void sync(ServerLevel level, TreeData data) {
++        if (level.players().isEmpty()) return;
++        Trees now = new Trees(level.dimension(), data.trees.stream().map(WorldTree::view).toList());
++        for (ServerPlayer player : level.players()) {
++            if (!now.equals(SENT.put(player, now))) PacketDistributor.sendToPlayer(player, now);
++        }
++    }
++
++    static void tierUp(ServerLevel level, WorldTree tree) {
++        PacketDistributor.sendToPlayersInDimension(level, new TierUp(tree.origin, tree.species, tree.tier));
++        if (tree.isMature()) {
++            Component message = Component.translatable("message.worldtree.awakened");
++            level.players().forEach(player -> player.sendSystemMessage(message));
++        }
++    }
++
++    /** How far the tier-up ring rolls before it fades out. */
++    public static double ringRadius(Species species, int tier) {
++        return species.rootLength(tier) * 1.3 + 4;
++    }
++
++    private TreeEffects() {}
++}
+diff --git a/src/main/java/com/worldtree/TreeEvents.java b/src/main/java/com/worldtree/TreeEvents.java
+index 7f46523..bd3ab92 100644
+--- a/src/main/java/com/worldtree/TreeEvents.java
++++ b/src/main/java/com/worldtree/TreeEvents.java
+@@ -32,7 +32,9 @@ public final class TreeEvents {
+         for (WorldTree tree : data.trees) {
+             if (check && tree.isFed() && level.isLoaded(tree.origin)) tree.countWater(level);
+             if (tree.tick(level)) data.setDirty();
++            tree.bloom(level);
+         }
++        if (level.getGameTime() % 20 == 0) TreeEffects.sync(level, data);
+     }
+ 
+     /** Right-click the base: bone meal feeds it (sneak for the whole stack), empty hand reads it. */
+@@ -60,6 +62,7 @@ public final class TreeEvents {
+             }
+         }
+         tree.countWater(level);
++        TreeEffects.sync(level, data); // so the veins flare up straight away
+         player.displayClientMessage(status(tree), true);
+         event.setCanceled(true);
+         event.setCancellationResult(InteractionResult.SUCCESS);
+diff --git a/src/main/java/com/worldtree/TreeShape.java b/src/main/java/com/worldtree/TreeShape.java
+index b4e9e12..bd13b58 100644
+--- a/src/main/java/com/worldtree/TreeShape.java
++++ b/src/main/java/com/worldtree/TreeShape.java
+@@ -88,17 +88,31 @@ public final class TreeShape {
+         blob(out, random, 0.5, 7.0, 0.5, 2.8, 1.2);
+     }
+ 
+-    private static void trunk(Map<Pos, Kind> out, Species species, int tier) {
++    /** Highest trunk block. Spruce and birch run nearly to the tip; cherry forks low; the rest branch out below it. */
++    public static int trunkTop(Species species, int tier) {
+         int height = species.height(tier);
++        return switch (species) {
++            case SPRUCE -> height - 2;
++            case BIRCH -> height * 9 / 10;
++            case CHERRY -> height * 2 / 5;
++            default -> height * 4 / 5;
++        };
++    }
++
++    /** Trunk radius at a height above the sapling. Only a rough guide for the leaning cherry. */
++    public static double trunkRadiusAt(Species species, int tier, int y) {
+         double base = species.trunkRadius(tier);
++        double up = Math.max(0, y) / (double) species.height(tier);
++        double flare = Math.max(0, 1 - up / 0.12) * base * 0.45;
++        return base * (1 - (species == Species.SPRUCE ? 0.85 : 0.5) * up) + flare;
++    }
++
++    private static void trunk(Map<Pos, Kind> out, Species species, int tier) {
+         double c = species.center;
+-        // Spruce and birch run nearly to the tip; the others branch out below it.
+-        int top = species == Species.SPRUCE ? height - 2 : species == Species.BIRCH ? height * 9 / 10 : height * 4 / 5;
++        int top = trunkTop(species, tier);
+         // Starts below ground so uneven terrain does not leave the trunk floating.
+         for (int y = -3; y <= top; y++) {
+-            double up = Math.max(0, y) / (double) height;
+-            double flare = Math.max(0, 1 - up / 0.12) * base * 0.45;
+-            double r = base * (1 - (species == Species.SPRUCE ? 0.85 : 0.5) * up) + flare;
++            double r = trunkRadiusAt(species, tier, y);
+             int reach = (int) Math.ceil(r) + 1;
+             for (int x = -reach; x <= reach; x++)
+                 for (int z = -reach; z <= reach; z++) {
+diff --git a/src/main/java/com/worldtree/VeinTracer.java b/src/main/java/com/worldtree/VeinTracer.java
+new file mode 100644
+index 0000000..3ecdb0a
+--- /dev/null
++++ b/src/main/java/com/worldtree/VeinTracer.java
+@@ -0,0 +1,122 @@
++package com.worldtree;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Random;
++
++/**
++ * Works out where glowing veins run up a trunk by looking for the real wood surface, so they
++ * follow a half-grown or partly chopped tree. No Minecraft imports. Call {@link #level} with
++ * rising y, because the leaning cherry trunk is followed from one level to the next.
++ */
++public final class VeinTracer {
++    /** Is there wood of this tree at an offset from the sapling? */
++    public interface Wood { boolean at(int x, int y, int z); }
++
++    /** An upright strip from (x0, z0) to (x1, z1), STEP tall, sitting just off the bark. */
++    public record Strip(float x0, float z0, float x1, float z1, float y) {}
++
++    private record Vein(double angle, double twist, double phase, double top) {}
++
++    public static final float STEP = 0.25f;
++    private static final double OFFSET = 0.01;
++
++    private final Species species;
++    private final int tier;
++    private final List<Vein> veins = new ArrayList<>();
++    private double centerX, centerZ;
++
++    public VeinTracer(Species species, long seed, int tier) {
++        this.species = species;
++        this.tier = tier;
++        // Not seeded by tier, so existing veins stay put when the tree grows.
++        Random random = new Random(seed);
++        int count = 2 + tier * 2;
++        for (int i = 0; i < count; i++) {
++            veins.add(new Vein(i * 2.39996 + random.nextDouble() * 0.4, (random.nextDouble() - 0.5) * 1.6,
++                    random.nextDouble() * Math.PI * 2, 0.45 + 0.55 * random.nextDouble()));
++        }
++        centerX = centerZ = species.center;
++    }
++
++    public int bottom() { return 0; }
++    public int top() { return TreeShape.trunkTop(species, tier); }
++
++    public List<Strip> level(Wood wood, int y) {
++        if (y == bottom()) centerX = centerZ = species.center;
++        double radius = TreeShape.trunkRadiusAt(species, tier, y);
++        if (species == Species.CHERRY) follow(wood, y);
++
++        List<Strip> out = new ArrayList<>();
++        double bend = Math.max(1.5, species.trunkRadius(tier));
++        for (Vein vein : veins) {
++            for (float part = 0; part < 1; part += STEP) {
++                double h = y + part;
++                if (h > vein.top * top()) break;
++                double angle = vein.angle + vein.twist * h / species.height(tier)
++                        + 0.3 * Math.sin(vein.phase + h * 1.26 / bend) + 0.06 * Math.sin(vein.phase * 3 + h * 4.8 / bend);
++                trace(out, wood, angle, radius * 1.3 + 3, y, (float) h);
++            }
++        }
++        return out;
++    }
++
++    /** Moves the centre to the middle of the wood around the previous level's centre. */
++    private void follow(Wood wood, int y) {
++        double reach = Math.max(2, species.trunkRadius(tier) * 1.1);
++        double sumX = 0, sumZ = 0;
++        int count = 0;
++        for (int x = (int) Math.floor(centerX - reach); x <= centerX + reach; x++)
++            for (int z = (int) Math.floor(centerZ - reach); z <= centerZ + reach; z++) {
++                if (wood.at(x, y, z)) {
++                    sumX += x;
++                    sumZ += z;
++                    count++;
++                }
++            }
++        if (count > 0) {
++            centerX = sumX / count;
++            centerZ = sumZ / count;
++        }
++    }
++
++    /** Walks block by block from outside the trunk to its centre and marks the first bark it meets. */
++    private void trace(List<Strip> out, Wood wood, double angle, double reach, int y, float h) {
++        double dx = -Math.cos(angle), dz = -Math.sin(angle);
++        double sx = centerX + 0.5 - dx * reach, sz = centerZ + 0.5 - dz * reach;
++        int x = (int) Math.floor(sx), z = (int) Math.floor(sz);
++        if (wood.at(x, y, z)) return; // started inside a root
++        int stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
++        double nextX = dx == 0 ? Double.MAX_VALUE : ((dx > 0 ? x + 1 : x) - sx) / dx;
++        double nextZ = dz == 0 ? Double.MAX_VALUE : ((dz > 0 ? z + 1 : z) - sz) / dz;
++        double half = (1 + tier) / 32.0;
++        while (Math.min(nextX, nextZ) <= reach) {
++            boolean alongX = nextX < nextZ;
++            double t = alongX ? nextX : nextZ;
++            if (alongX) {
++                x += stepX;
++                nextX += Math.abs(1 / dx);
++            } else {
++                z += stepZ;
++                nextZ += Math.abs(1 / dz);
++            }
++            if (!wood.at(x, y, z)) continue;
++            if (alongX) {
++                float face = (float) ((stepX > 0 ? x : x + 1) - stepX * OFFSET);
++                double mid = onFace(sz + dz * t, z, half);
++                out.add(new Strip(face, (float) (mid - half), face, (float) (mid + half), h));
++            } else {
++                float face = (float) ((stepZ > 0 ? z : z + 1) - stepZ * OFFSET);
++                double mid = onFace(sx + dx * t, x, half);
++                out.add(new Strip((float) (mid - half), face, (float) (mid + half), face, h));
++            }
++            return;
++        }
++    }
++
++    /** Snaps to the block's 16 pixel grid and keeps the strip from hanging over its edge. */
++    private static double onFace(double at, int block, double half) {
++        double snapped = Math.round((at - half) * 16) / 16.0 + half;
++        return Math.max(block + half, Math.min(block + 1 - half, snapped));
++    }
++}
+diff --git a/src/main/java/com/worldtree/WorldTree.java b/src/main/java/com/worldtree/WorldTree.java
+index 142ef37..1c11747 100644
+--- a/src/main/java/com/worldtree/WorldTree.java
++++ b/src/main/java/com/worldtree/WorldTree.java
+@@ -26,6 +26,7 @@ public final class WorldTree {
+     int water;         // last water count, not saved
+     boolean forced;    // set by /worldtree finish
+     long lastDayTime;
++    private int bloomAge = -1; // ticks since the last tier-up while flowers open, not saved
+     private List<TreeShape.Voxel> plan; // rebuilt from seed when needed
+ 
+     WorldTree(Species species, BlockPos origin, long seed, long dayTime) {
+@@ -98,10 +99,41 @@ public final class WorldTree {
+             placed = 0;
+             forced = false;
+             plan = null;
++            bloomAge = 0;
++            TreeEffects.tierUp(level, this);
+         }
+         return true;
+     }
+ 
++    /** Opens a few flowers on bare grass as the ring of light passes over it. */
++    void bloom(ServerLevel level) {
++        if (bloomAge < 0) return;
++        double radius = bloomAge++ * TreeEffects.RING_SPEED;
++        if (radius > TreeEffects.ringRadius(species, tier)) {
++            bloomAge = -1;
++            return;
++        }
++        if (radius < species.trunkRadius(tier) + 1 || level.random.nextInt(3) == 0) return;
++        double angle = level.random.nextDouble() * Math.PI * 2;
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(
++                origin.getX() + (int) Math.round(Math.cos(angle) * radius), origin.getY() + 6,
++                origin.getZ() + (int) Math.round(Math.sin(angle) * radius));
++        if (!level.isLoaded(pos)) return;
++        for (int i = 0; i < 13 && level.getBlockState(pos).isAir(); i++) pos.move(0, -1, 0);
++        if (!level.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return;
++        pos.move(0, 1, 0);
++        if (level.getBlockState(pos).isAir()) {
++            level.setBlock(pos.immutable(), Palette.of(species).flower().defaultBlockState(), Block.UPDATE_CLIENTS);
++        }
++    }
++
++    TreeEffects.View view() {
++        TreeEffects.Vigor vigor = isMature() ? TreeEffects.Vigor.MATURE
++                : !isFed() ? TreeEffects.Vigor.RESTING
++                : forced || hasWater() ? TreeEffects.Vigor.GROWING : TreeEffects.Vigor.THIRSTY;
++        return new TreeEffects.View(origin, species, seed, tier, bonemeal, vigor);
++    }
++
+     /** Places the whole of tier 1 at once, like a vanilla sapling. */
+     void sprout(ServerLevel level) {
+         TreeShape.plan(species, seed, 1).forEach(voxel -> apply(level, voxel, true));
+diff --git a/src/main/java/com/worldtree/WorldTreeMod.java b/src/main/java/com/worldtree/WorldTreeMod.java
+index 8b9d3d3..0ca41ef 100644
+--- a/src/main/java/com/worldtree/WorldTreeMod.java
++++ b/src/main/java/com/worldtree/WorldTreeMod.java
+@@ -3,6 +3,10 @@ package com.worldtree;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Locale;
++import java.util.function.Supplier;
++import net.minecraft.core.particles.ParticleType;
++import net.minecraft.core.particles.SimpleParticleType;
++import net.minecraft.core.registries.Registries;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.CreativeModeTabs;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+@@ -21,6 +25,13 @@ public class WorldTreeMod {
+     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
+     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
+ 
++    private static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(Registries.PARTICLE_TYPE, MODID);
++
++    public static final Supplier<SimpleParticleType> MOTE = PARTICLES.register("mote", () -> new SimpleParticleType(false));
++    public static final Supplier<SimpleParticleType> RUNE = PARTICLES.register("rune", () -> new SimpleParticleType(false));
++    public static final Supplier<SimpleParticleType> FROST = PARTICLES.register("frost", () -> new SimpleParticleType(false));
++    public static final Supplier<SimpleParticleType> PETAL = PARTICLES.register("petal", () -> new SimpleParticleType(false));
++
+     /** One sapling per species, in the order of the enum. */
+     private static final List<DeferredItem<BlockItem>> SAPLING_ITEMS = new ArrayList<>();
+ 
+@@ -36,6 +47,8 @@ public class WorldTreeMod {
+     public WorldTreeMod(IEventBus modBus) {
+         BLOCKS.register(modBus);
+         ITEMS.register(modBus);
++        PARTICLES.register(modBus);
++        modBus.addListener(TreeEffects::register);
+         modBus.addListener(this::addToCreativeTab);
+ 
+         NeoForge.EVENT_BUS.addListener(TreeEvents::onLevelTick);
+diff --git a/src/main/java/com/worldtree/client/Glow.java b/src/main/java/com/worldtree/client/Glow.java
+new file mode 100644
+index 0000000..4d3b3a6
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/Glow.java
+@@ -0,0 +1,89 @@
++package com.worldtree.client;
++
++import com.mojang.blaze3d.vertex.DefaultVertexFormat;
++import com.mojang.blaze3d.vertex.PoseStack;
++import com.mojang.blaze3d.vertex.VertexConsumer;
++import com.mojang.blaze3d.vertex.VertexFormat;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.RenderType;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
++import org.joml.Matrix4f;
++
++/** Draws unlit coloured quads into one frame, relative to a block. They ignore world light, so they glow in the dark. */
++final class Glow {
++    /** Gives access to the protected render states. */
++    private static final class Types extends RenderType {
++        /** Covers what is behind it, so it shows on pale bark too. */
++        static final RenderType SOLID = create("worldtree_veins", TRANSLUCENT_TRANSPARENCY);
++        /** Adds light to what is behind it. */
++        static final RenderType LIGHT = create("worldtree_light", LIGHTNING_TRANSPARENCY);
++
++        private static RenderType create(String name, TransparencyStateShard blending) {
++            return create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1 << 16, false, false,
++                    CompositeState.builder()
++                            .setShaderState(RENDERTYPE_LIGHTNING_SHADER)
++                            .setTransparencyState(blending)
++                            .setCullState(NO_CULL)
++                            .setWriteMaskState(COLOR_WRITE)
++                            .createCompositeState(false));
++        }
++
++        private Types() {
++            super("", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 0, false, false, () -> {}, () -> {});
++        }
++    }
++
++    final RenderLevelStageEvent event;
++    final Vec3 camera;
++    final float partialTick;
++    private final MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
++    private VertexConsumer out;
++    private Matrix4f pose;
++
++    Glow(RenderLevelStageEvent event) {
++        this.event = event;
++        this.camera = event.getCamera().getPosition();
++        this.partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
++    }
++
++    boolean sees(AABB box) { return event.getFrustum().isVisible(box); }
++
++    void veins(BlockPos origin) { begin(origin, Types.SOLID); }
++    void light(BlockPos origin) { begin(origin, Types.LIGHT); }
++
++    private void begin(BlockPos origin, RenderType type) {
++        PoseStack stack = event.getPoseStack();
++        stack.pushPose();
++        stack.translate(origin.getX() - camera.x, origin.getY() - camera.y, origin.getZ() - camera.z);
++        pose = new Matrix4f(stack.last().pose());
++        stack.popPose();
++        out = buffers.getBuffer(type);
++    }
++
++    /** An upright quad between two points on the ground plan, with its own colour and strength at each end. */
++    void wall(double x0, double z0, double x1, double z1, double y0, double y1, double lift0, double lift1,
++              int low, float lowAlpha, int high, float highAlpha) {
++        vertex(x0, y0 + lift0, z0, low, lowAlpha);
++        vertex(x1, y0 + lift1, z1, low, lowAlpha);
++        vertex(x1, y1 + lift1, z1, high, highAlpha);
++        vertex(x0, y1 + lift0, z0, high, highAlpha);
++    }
++
++    void wall(double x0, double z0, double x1, double z1, double y0, double y1, int low, float lowAlpha, int high, float highAlpha) {
++        wall(x0, z0, x1, z1, y0, y1, 0, 0, low, lowAlpha, high, highAlpha);
++    }
++
++    private void vertex(double x, double y, double z, int rgb, float alpha) {
++        out.addVertex(pose, (float) x, (float) y, (float) z)
++                .setColor(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, (int) (Math.clamp(alpha, 0f, 1f) * 255));
++    }
++
++    void finish() {
++        buffers.endBatch(Types.SOLID);
++        buffers.endBatch(Types.LIGHT);
++    }
++}
+diff --git a/src/main/java/com/worldtree/client/GlowParticle.java b/src/main/java/com/worldtree/client/GlowParticle.java
+new file mode 100644
+index 0000000..61a841d
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/GlowParticle.java
+@@ -0,0 +1,79 @@
++package com.worldtree.client;
++
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.particle.ParticleRenderType;
++import net.minecraft.client.particle.SpriteSet;
++import net.minecraft.client.particle.TextureSheetParticle;
++
++/** A drifting speck that fades in and out. */
++final class GlowParticle extends TextureSheetParticle {
++    private float strength = 1, blink, sway;
++    private boolean glowing = true, landing;
++    private final float phase = random.nextFloat() * 6.28f;
++
++    GlowParticle(ClientLevel level, double x, double y, double z, SpriteSet sprites) {
++        super(level, x, y, z);
++        pickSprite(sprites);
++        hasPhysics = false;
++        friction = 0.98f;
++        quadSize = 0.08f;
++        lifetime = 80;
++        alpha = 0;
++    }
++
++    GlowParticle moving(double dx, double dy, double dz) {
++        xd = dx;
++        yd = dy;
++        zd = dz;
++        return this;
++    }
++
++    GlowParticle color(int rgb) {
++        setColor((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
++        return this;
++    }
++
++    GlowParticle size(float size) { quadSize = size; return this; }
++    GlowParticle strength(float strength) { this.strength = strength; return this; }
++    GlowParticle sway(float sway) { this.sway = sway; return this; }
++    GlowParticle glowing(boolean glowing) { this.glowing = glowing; return this; }
++    /** Blinks like a firefly; the number is how fast. */
++    GlowParticle blink(float blink) { this.blink = blink; return this; }
++
++    GlowParticle lasting(int ticks) {
++        lifetime = ticks / 2 + random.nextInt(ticks);
++        return this;
++    }
++
++    /** Falls, spins, and disappears on the ground. */
++    GlowParticle falling(float gravity) {
++        this.gravity = gravity;
++        hasPhysics = landing = true;
++        return this;
++    }
++
++    @Override
++    public void tick() {
++        super.tick();
++        xd += Math.sin(phase + age * 0.07) * sway;
++        zd += Math.cos(phase * 1.7 + age * 0.06) * sway;
++        if (landing) {
++            oRoll = roll;
++            roll += 0.08f;
++            if (onGround) remove();
++        }
++        float fade = Math.min(1, Math.min(age / 10f, (lifetime - age) / 15f));
++        float flash = blink == 0 ? 1 : (float) Math.pow(Math.max(0, Math.sin(phase + age * blink)), 2);
++        alpha = Math.clamp(fade * flash * strength, 0f, 1f);
++    }
++
++    @Override
++    protected int getLightColor(float partialTick) {
++        return glowing ? 0xF000F0 : super.getLightColor(partialTick);
++    }
++
++    @Override
++    public ParticleRenderType getRenderType() {
++        return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
++    }
++}
+diff --git a/src/main/java/com/worldtree/client/LightRing.java b/src/main/java/com/worldtree/client/LightRing.java
+new file mode 100644
+index 0000000..bc84091
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/LightRing.java
+@@ -0,0 +1,104 @@
++package com.worldtree.client;
++
++import com.worldtree.Species;
++import com.worldtree.Tiers;
++import com.worldtree.TreeEffects;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.sounds.SoundEvents;
++import net.minecraft.sounds.SoundSource;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.phys.AABB;
++
++/** The moment a tree reaches a new tier: a ring of light over the ground, and a beam when it is fully grown. */
++final class LightRing {
++    private static final int PIECES = 96;
++    private static final int BEAM_TICKS = 400;
++
++    private final BlockPos origin;
++    private final Species species;
++    private final int tier;
++    private final double maxRadius;
++    private int age;
++
++    LightRing(TreeEffects.TierUp up) {
++        origin = up.origin();
++        species = up.species();
++        tier = up.tier();
++        maxRadius = TreeEffects.ringRadius(species, tier);
++    }
++
++    private boolean isFinal() { return tier >= Tiers.MAX; }
++
++    /** Returns true when it is over. */
++    boolean tick() {
++        age++;
++        return age * TreeEffects.RING_SPEED > maxRadius && (!isFinal() || age > BEAM_TICKS);
++    }
++
++    /** Bigger trees ring deeper. */
++    void playSounds(ClientLevel level, LocalPlayer player) {
++        if (WorldTreeClient.flatDistance(origin, player.getX(), player.getZ()) > maxRadius + 96) return;
++        float volume = 2 + tier, pitch = 0.9f - tier * 0.08f;
++        double x = origin.getX() + 0.5, y = origin.getY() + 1, z = origin.getZ() + 0.5;
++        level.playLocalSound(x, y, z, SoundEvents.BELL_BLOCK, SoundSource.AMBIENT, volume, pitch, false);
++        level.playLocalSound(x, y, z, SoundEvents.BELL_RESONATE, SoundSource.AMBIENT, volume, pitch, false);
++    }
++
++    void render(Glow glow, ClientLevel level) {
++        float time = age + glow.partialTick;
++        double radius = time * TreeEffects.RING_SPEED;
++        int color = Mood.of(species).sap;
++        if (radius < maxRadius && glow.sees(new AABB(origin).inflate(radius, 16, radius))) {
++            glow.light(origin);
++            float alpha = (float) (1 - radius / maxRadius);
++            drawRing(glow, level, radius, 1.6, color, alpha);
++            drawRing(glow, level, radius * 0.88, 0.8, color, alpha * 0.5f);
++        }
++        if (isFinal() && time < BEAM_TICKS) {
++            glow.light(origin);
++            float alpha = Math.min(1, Math.min(time / 40, (BEAM_TICKS - time) / 100));
++            drawBeam(glow, species.trunkRadius(tier) * 1.8, color, alpha * 0.3f);
++            drawBeam(glow, species.trunkRadius(tier) * 1.2, 0xFFFFFF, alpha * 0.2f);
++        }
++    }
++
++    private void drawRing(Glow glow, ClientLevel level, double radius, double tall, int color, float alpha) {
++        double x0 = 0, z0 = 0, lift0 = 0;
++        for (int i = 0; i <= PIECES; i++) {
++            double angle = i * Math.PI * 2 / PIECES;
++            double x1 = 0.5 + Math.cos(angle) * radius, z1 = 0.5 + Math.sin(angle) * radius;
++            double lift1 = ground(level, x1, z1);
++            // Skip the piece over a cliff edge instead of stretching it.
++            if (i > 0 && Math.abs(lift1 - lift0) <= 3) {
++                glow.wall(x0, z0, x1, z1, 0.02, tall, lift0, lift1, color, alpha, color, 0);
++            }
++            x0 = x1;
++            z0 = z1;
++            lift0 = lift1;
++        }
++    }
++
++    /** Height of the ground relative to the sapling, looking past the tree itself. */
++    private double ground(ClientLevel level, double x, double z) {
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        for (int y = 8; y >= -12; y--) {
++            BlockState state = level.getBlockState(pos.setWithOffset(origin, (int) Math.floor(x), y, (int) Math.floor(z)));
++            boolean solid = state.blocksMotion() || !state.getFluidState().isEmpty();
++            if (solid && !state.is(BlockTags.LOGS) && !state.is(BlockTags.LEAVES)) return y + 1;
++        }
++        return 0;
++    }
++
++    private void drawBeam(Glow glow, double radius, int color, float alpha) {
++        double tall = species.height(tier) + 100;
++        int sides = 24;
++        for (int i = 0; i < sides; i++) {
++            double a = i * Math.PI * 2 / sides, b = (i + 1) * Math.PI * 2 / sides;
++            glow.wall(0.5 + Math.cos(a) * radius, 0.5 + Math.sin(a) * radius,
++                    0.5 + Math.cos(b) * radius, 0.5 + Math.sin(b) * radius, 0, tall, color, alpha, color, 0);
++        }
++    }
++}
+diff --git a/src/main/java/com/worldtree/client/Mood.java b/src/main/java/com/worldtree/client/Mood.java
+new file mode 100644
+index 0000000..154502f
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/Mood.java
+@@ -0,0 +1,176 @@
++package com.worldtree.client;
++
++import com.worldtree.Species;
++import com.worldtree.TreeEffects.Vigor;
++import com.worldtree.TreeShape;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.particle.SpriteSet;
++import net.minecraft.core.BlockPos;
++import net.minecraft.sounds.SoundEvent;
++import net.minecraft.sounds.SoundEvents;
++import net.minecraft.sounds.SoundSource;
++import net.minecraft.util.RandomSource;
++
++/** The air around each species: its sap colour and the specks that drift under its crown. */
++enum Mood {
++    DARK_OAK(0xB48CFF) {
++        @Override
++        void drift(Air air) {
++            if (air.chance(0.5f)) {
++                air.add(WorldTreeClient.runes, 0, 0.015, 0).color(0xB48CFF).size(0.12f).sway(0.0006f).strength(0.8f);
++            }
++            if (air.chance(0.35f)) {
++                air.add(WorldTreeClient.motes, 0, 0.01, 0).color(0xFF7A3C).size(0.05f).sway(0.002f).lasting(120);
++            }
++            if (air.night > 0.5f && air.chance(0.006f)) {
++                air.sound(SoundEvents.SOUL_ESCAPE.value(), 0.5f, 0.5f + air.random.nextFloat() * 0.3f);
++            }
++        }
++    },
++    OAK(0xFFC83D) {
++        @Override
++        void drift(Air air) {
++            if (air.chance(0.5f * (1 - air.night))) {
++                air.add(WorldTreeClient.motes, 0, -0.004, 0).color(0xFFD873).size(0.05f).sway(0.0008f).lasting(140).strength(0.7f);
++            }
++            if (air.chance(0.4f * air.night)) {
++                air.add(WorldTreeClient.motes, 0, 0, 0).color(0xC8FF4D).size(0.07f).sway(0.004f).lasting(160).blink(0.12f);
++            }
++        }
++    },
++    BIRCH(0x4FC3F7) {
++        @Override
++        void drift(Air air) {
++            // Dim by day, brightest under a full moon.
++            float moon = 0.25f + 0.75f * air.night * air.level.getMoonBrightness();
++            if (air.chance(0.15f + 0.25f * moon)) {
++                air.add(WorldTreeClient.motes, 0, 0.004, 0).color(0xDDF3FF).size(0.1f + 0.12f * moon)
++                        .sway(0.002f).lasting(160).strength(moon);
++            }
++        }
++    },
++    SPRUCE(0x6FF0E0) {
++        @Override
++        void drift(Air air) {
++            if (air.chance(0.8f)) {
++                air.add(WorldTreeClient.frost, 0, -0.03, 0).color(0xD6F6FF).size(0.05f).sway(0.0008f).lasting(140).blink(0.25f);
++            }
++        }
++    },
++    JUNGLE(0x7CFF5B) {
++        @Override
++        void drift(Air air) {
++            if (air.chance(0.7f)) {
++                air.add(WorldTreeClient.motes, 0, -0.006, 0).color(air.random.nextBoolean() ? 0xE8FF6B : 0x7CFFB0)
++                        .size(0.05f).sway(0.0015f).lasting(180).strength(0.5f + 0.5f * air.night);
++            }
++        }
++    },
++    CHERRY(0xFF7AC8) {
++        @Override
++        void drift(Air air) {
++            // The wind rises and falls, with a storm about every forty seconds.
++            double time = air.level.getGameTime();
++            double gust = Math.pow(Math.max(0, Math.sin(time * 0.0078)), 6);
++            double heading = time * 0.0004;
++            for (int i = 0; i < 1 + gust * 4; i++) {
++                if (!air.chance(0.25f + (float) gust * 0.6f)) continue;
++                double speed = 0.02 + 0.22 * gust;
++                air.add(WorldTreeClient.petals, Math.cos(heading) * speed, -0.02, Math.sin(heading) * speed)
++                        .color(0xFFFFFF).size(0.09f).sway(0.002f).lasting(160).falling(0.02f).glowing(air.night > 0.3f);
++            }
++        }
++    };
++
++    private static final int REACH = 18;
++
++    final int sap;
++
++    Mood(int sap) { this.sap = sap; }
++
++    abstract void drift(Air air);
++
++    static Mood of(Species species) { return valueOf(species.name()); }
++
++    /** Adds this tick's specks close to the player, who is the only one to see them. */
++    void tick(Minecraft mc, ClientLevel level, TreeGlow tree) {
++        BlockPos origin = tree.view.origin();
++        Species species = tree.view.species();
++        int tier = tree.shapeTier();
++        double px = mc.player.getX(), py = mc.player.getY(), pz = mc.player.getZ();
++        double edge = species.crownRadius(tier) + 8;
++        double distance = WorldTreeClient.flatDistance(origin, px, pz);
++        double above = py - origin.getY();
++        if (distance > edge + REACH || above < -16 || above > species.height(tier) + REACH) return;
++
++        // Follow the player's particle setting, and let the mood deepen with each tier.
++        float amount = switch (mc.options.particles().get()) {
++            case ALL -> 1f;
++            case DECREASED -> 0.5f;
++            case MINIMAL -> 0.1f;
++        } * (0.4f + 0.2f * tier);
++        Air air = new Air(mc, level, origin, edge, amount);
++        for (int i = 0; i < 2; i++) drift(air);
++        if (tree.view.vigor() == Vigor.GROWING) climb(mc, level, tree, amount);
++
++        double trunk = species.trunkRadius(tier) + 12;
++        if (distance < trunk && Math.abs(above) < trunk && level.getGameTime() % TreeGlow.BEAT == 0) {
++            level.playLocalSound(origin, SoundEvents.BEACON_AMBIENT, SoundSource.AMBIENT, 0.5f, 1f - 0.1f * tier, false);
++        }
++    }
++
++    /** Lights that rise along the bark while a tier is growing. */
++    private void climb(Minecraft mc, ClientLevel level, TreeGlow tree, float amount) {
++        RandomSource random = level.random;
++        if (random.nextFloat() > amount) return;
++        int tier = tree.shapeTier();
++        BlockPos origin = tree.view.origin();
++        double angle = random.nextDouble() * Math.PI * 2;
++        double y = Math.max(0, mc.player.getY() - origin.getY() + (random.nextDouble() - 0.4) * REACH * 1.5);
++        double reach = TreeShape.trunkRadiusAt(tree.view.species(), tier, (int) y) + 0.6;
++        mc.particleEngine.add(new GlowParticle(level, origin.getX() + 0.5 + Math.cos(angle) * reach, origin.getY() + y,
++                origin.getZ() + 0.5 + Math.sin(angle) * reach, WorldTreeClient.motes)
++                .moving(0, 0.08, 0).color(sap).size(0.08f).sway(0.001f).lasting(60));
++    }
++
++    /** The space around the player in which specks may appear. */
++    static final class Air {
++        final ClientLevel level;
++        final RandomSource random;
++        final float night;
++        private final Minecraft mc;
++        private final BlockPos origin;
++        private final double edge;
++        private final float amount;
++
++        Air(Minecraft mc, ClientLevel level, BlockPos origin, double edge, float amount) {
++            this.mc = mc;
++            this.level = level;
++            this.random = level.random;
++            this.night = WorldTreeClient.night(level);
++            this.origin = origin;
++            this.edge = edge;
++            this.amount = amount;
++        }
++
++        boolean chance(float chance) { return random.nextFloat() < chance * amount; }
++
++        /** Makes a speck at a random spot nearby. It is only shown if that spot is open air under the crown. */
++        GlowParticle add(SpriteSet sprites, double dx, double dy, double dz) {
++            double x = mc.player.getX() + (random.nextDouble() * 2 - 1) * REACH;
++            double y = mc.player.getY() + random.nextDouble() * 14 - 3;
++            double z = mc.player.getZ() + (random.nextDouble() * 2 - 1) * REACH;
++            GlowParticle speck = new GlowParticle(level, x, y, z, sprites).moving(dx, dy, dz);
++            if (WorldTreeClient.flatDistance(origin, x, z) <= edge && level.getBlockState(BlockPos.containing(x, y, z)).isAir()) {
++                mc.particleEngine.add(speck);
++            }
++            return speck;
++        }
++
++        void sound(SoundEvent sound, float volume, float pitch) {
++            level.playLocalSound(mc.player.getX() + random.nextInt(13) - 6, mc.player.getY() + 2,
++                    mc.player.getZ() + random.nextInt(13) - 6, sound, SoundSource.AMBIENT, volume, pitch, false);
++        }
++    }
++}
+diff --git a/src/main/java/com/worldtree/client/TreeGlow.java b/src/main/java/com/worldtree/client/TreeGlow.java
+new file mode 100644
+index 0000000..d245f3c
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/TreeGlow.java
+@@ -0,0 +1,197 @@
++package com.worldtree.client;
++
++import com.worldtree.Palette;
++import com.worldtree.Species;
++import com.worldtree.TreeEffects;
++import com.worldtree.TreeEffects.Vigor;
++import com.worldtree.VeinTracer;
++import java.util.List;
++import java.util.Random;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.core.BlockPos;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.world.phys.AABB;
++
++/** The glowing parts fixed to one tree: sap veins, jungle glow vines and the spruce aurora. */
++final class TreeGlow {
++    private static final double VIEW_DISTANCE = 192;
++    /** Ticks per heartbeat, and blocks between two beats on the trunk. */
++    static final int BEAT = 80;
++    private static final float BEAT_LENGTH = 28;
++    private static final int LEVELS_PER_TICK = 2;
++
++    private record Hanger(double x, double z, int y, float length) {}
++
++    TreeEffects.View view;
++    private VeinTracer tracer;
++    private List<VeinTracer.Strip>[] veins;
++    private int nextLevel;
++    private Hanger[] hangers;
++    private int nextHanger;
++    private float vigor, flash;
++
++    TreeGlow(TreeEffects.View view) {
++        this.view = view;
++        reset();
++    }
++
++    void update(TreeEffects.View next) {
++        if (next.bonemeal() > view.bonemeal()) flash = 1;
++        boolean grown = next.tier() != view.tier() || (next.vigor() == Vigor.GROWING) != (view.vigor() == Vigor.GROWING);
++        view = next;
++        if (grown) reset();
++    }
++
++    /** The tier the wood already on show belongs to: the next one as soon as it starts to grow. */
++    int shapeTier() { return view.vigor() == Vigor.GROWING ? view.tier() + 1 : view.tier(); }
++
++    @SuppressWarnings("unchecked")
++    private void reset() {
++        List<VeinTracer.Strip>[] old = veins;
++        tracer = new VeinTracer(view.species(), view.seed(), shapeTier());
++        veins = new List[tracer.top() + 1];
++        for (int y = 0; y < veins.length; y++) veins[y] = old != null && y < old.length ? old[y] : List.of();
++        nextLevel = 0;
++        hangers = new Hanger[view.species() == Species.JUNGLE && view.tier() > 1 ? view.tier() * 12 : 0];
++        nextHanger = 0;
++    }
++
++    void tick(ClientLevel level) {
++        float target = switch (view.vigor()) {
++            case THIRSTY -> 0.2f;
++            case RESTING -> 0.5f;
++            case MATURE -> 0.8f;
++            case GROWING -> 1f;
++        };
++        vigor += (target - vigor) * 0.03f;
++        flash *= 0.96f;
++
++        // Re-reads a little of the tree each tick, so growth and chopping show up without a hitch.
++        if (!level.isLoaded(view.origin())) return;
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        var logs = Palette.of(view.species()).logs();
++        for (int i = 0; i < LEVELS_PER_TICK; i++) {
++            veins[nextLevel] = tracer.level((x, y, z) ->
++                    level.getBlockState(pos.setWithOffset(view.origin(), x, y, z)).is(logs), nextLevel);
++            nextLevel = (nextLevel + 1) % veins.length;
++        }
++        if (hangers.length > 0) {
++            hangers[nextHanger] = hang(level, nextHanger);
++            nextHanger = (nextHanger + 1) % hangers.length;
++        }
++    }
++
++    /** Finds the underside of the canopy at a spot that is always the same for this tree. */
++    private Hanger hang(ClientLevel level, int index) {
++        Random random = new Random(view.seed() + index * 7919L);
++        double angle = index * 2.39996 + random.nextDouble();
++        double reach = view.species().crownRadius(view.tier()) * Math.sqrt(random.nextDouble());
++        int height = view.species().height(view.tier());
++        int x = (int) (Math.cos(angle) * reach), z = (int) (Math.sin(angle) * reach);
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        for (int y = height / 2; y <= height + 4; y++) {
++            var state = level.getBlockState(pos.setWithOffset(view.origin(), x, y, z));
++            if (state.is(BlockTags.LEAVES)) {
++                return new Hanger(x + 0.5, z + 0.5, y, 3 + random.nextFloat() * height / 8f);
++            }
++            if (!state.isAir()) return null;
++        }
++        return null;
++    }
++
++    void render(Glow glow, ClientLevel level) {
++        BlockPos origin = view.origin();
++        double distance = WorldTreeClient.flatDistance(origin, glow.camera.x, glow.camera.z);
++        if (distance > VIEW_DISTANCE) return;
++        float fade = (float) Math.min(1, (VIEW_DISTANCE - distance) / 48);
++        float time = level.getGameTime() % (BEAT * 1000L) + glow.partialTick;
++        float night = WorldTreeClient.night(level);
++        Species species = view.species();
++        int height = species.height(shapeTier());
++
++        double trunk = species.trunkRadius(shapeTier()) * 2.5 + 2;
++        if (glow.sees(new AABB(origin).inflate(trunk, 0, trunk).expandTowards(0, height, 0))) {
++            glow.veins(origin);
++            drawVeins(glow, time, fade);
++        }
++        double crown = species.crownRadius(view.tier()) + 12;
++        if (hangers.length > 0 && glow.sees(new AABB(origin).inflate(crown, 0, crown).expandTowards(0, height, 0))) {
++            glow.light(origin);
++            drawHangers(glow, time, fade * (0.35f + 0.65f * night));
++        }
++        if (species == Species.SPRUCE && view.tier() >= 3 && night > 0
++                && glow.sees(new AABB(origin).inflate(crown * 2, 0, crown * 2).expandTowards(0, height + 40, 0))) {
++            glow.light(origin);
++            drawAurora(glow, time, fade * night);
++        }
++    }
++
++    private void drawVeins(Glow glow, float time, float fade) {
++        int color = Mood.of(view.species()).sap;
++        for (List<VeinTracer.Strip> level : veins) {
++            for (VeinTracer.Strip s : level) {
++                float low = veinStrength(s.y(), time) * fade;
++                float high = veinStrength(s.y() + VeinTracer.STEP, time) * fade;
++                glow.wall(s.x0(), s.z0(), s.x1(), s.z1(), s.y(), s.y() + VeinTracer.STEP, color, low, color, high);
++            }
++        }
++    }
++
++    /** A steady glow plus a double beat, lub-dub, that travels up from the roots. */
++    private float veinStrength(float y, float time) {
++        float beat = time / BEAT - y / BEAT_LENGTH;
++        beat -= (float) Math.floor(beat);
++        float lub = (beat - 0.3f) / 0.07f, dub = (beat - 0.52f) / 0.07f;
++        float pulse = (float) (Math.exp(-lub * lub) + 0.6 * Math.exp(-dub * dub));
++        return vigor * (0.35f + 0.6f * pulse) + 0.5f * flash;
++    }
++
++    private void drawHangers(Glow glow, float time, float strength) {
++        for (int i = 0; i < hangers.length; i++) {
++            Hanger h = hangers[i];
++            if (h == null) continue;
++            double bottom = h.y - h.length;
++            cross(glow, h.x, h.z, 0.04, bottom, h.y, 0x3FA34D, strength * 0.4f);
++            for (int b = 0; b < h.length; b++) {
++                float shimmer = 0.7f + 0.3f * (float) Math.sin(time * 0.06 + i * 1.9 + b * 2.4);
++                cross(glow, h.x, h.z, 0.12, bottom + b, bottom + b + 0.24, 0xFFC04D, strength * shimmer);
++            }
++        }
++    }
++
++    private static void cross(Glow glow, double x, double z, double half, double y0, double y1, int color, float alpha) {
++        glow.wall(x - half, z - half, x + half, z + half, y0, y1, color, alpha, color, alpha);
++        glow.wall(x - half, z + half, x + half, z - half, y0, y1, color, alpha, color, alpha);
++    }
++
++    /** Three curtains of light that wander slowly around the tip. */
++    private void drawAurora(Glow glow, float time, float strength) {
++        int height = view.species().height(view.tier());
++        double size = view.species().crownRadius(view.tier());
++        int pieces = 48;
++        for (int ribbon = 0; ribbon < 3; ribbon++) {
++            double base = height + 4 + ribbon * 5, tall = 5 + view.tier() * 2;
++            double turn = ribbon * 2.1 + time * 0.0007 * (ribbon + 1);
++            double x0 = 0, z0 = 0, lift0 = 0;
++            float edge0 = 0;
++            for (int i = 0; i <= pieces; i++) {
++                double f = i / (double) pieces;
++                double angle = turn + f * 3.6;
++                double reach = size * (0.7 + 0.25 * ribbon) + 3 * Math.sin(f * 14 + time * 0.02 + ribbon);
++                double x1 = 0.5 + Math.cos(angle) * reach, z1 = 0.5 + Math.sin(angle) * reach;
++                double lift1 = 2 * Math.sin(f * 9 - time * 0.013 + ribbon * 2);
++                // Bright and dim folds, fading out at both ends.
++                float edge1 = (float) (Math.sin(Math.PI * f) * (0.65 + 0.35 * Math.sin(f * 31 + time * 0.03)));
++                if (i > 0) {
++                    float a = strength * 0.45f * (edge0 + edge1) / 2;
++                    glow.wall(x0, z0, x1, z1, base, base + tall * 0.3, lift0, lift1, 0x4DFFB0, 0, 0x4DFFB0, a);
++                    glow.wall(x0, z0, x1, z1, base + tall * 0.3, base + tall, lift0, lift1, 0x4DFFB0, a, 0x8A5CFF, 0);
++                }
++                x0 = x1;
++                z0 = z1;
++                lift0 = lift1;
++                edge0 = edge1;
++            }
++        }
++    }
++}
+diff --git a/src/main/java/com/worldtree/client/WorldTreeClient.java b/src/main/java/com/worldtree/client/WorldTreeClient.java
+new file mode 100644
+index 0000000..68a9efb
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/WorldTreeClient.java
+@@ -0,0 +1,114 @@
++package com.worldtree.client;
++
++import com.worldtree.TreeEffects;
++import com.worldtree.WorldTreeMod;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.particle.ParticleProvider;
++import net.minecraft.client.particle.SpriteSet;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.particles.SimpleParticleType;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.common.Mod;
++import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
++import net.neoforged.neoforge.client.event.ClientTickEvent;
++import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
++import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
++import net.neoforged.neoforge.common.NeoForge;
++
++/** Client side of the mod: keeps one {@link TreeGlow} per tree and draws the effects around it. */
++@Mod(value = WorldTreeMod.MODID, dist = Dist.CLIENT)
++public final class WorldTreeClient {
++    static SpriteSet motes, runes, frost, petals;
++
++    private final List<TreeGlow> trees = new ArrayList<>();
++    private final List<LightRing> rings = new ArrayList<>();
++    private TreeEffects.Trees shown;
++
++    public WorldTreeClient(IEventBus modBus) {
++        modBus.addListener(this::registerParticles);
++        NeoForge.EVENT_BUS.addListener(this::onTick);
++        NeoForge.EVENT_BUS.addListener(this::onRender);
++        NeoForge.EVENT_BUS.addListener(this::onLogout);
++    }
++
++    private void registerParticles(RegisterParticleProvidersEvent event) {
++        event.registerSpriteSet(WorldTreeMod.MOTE.get(), sprites -> provider(motes = sprites));
++        event.registerSpriteSet(WorldTreeMod.RUNE.get(), sprites -> provider(runes = sprites));
++        event.registerSpriteSet(WorldTreeMod.FROST.get(), sprites -> provider(frost = sprites));
++        event.registerSpriteSet(WorldTreeMod.PETAL.get(), sprites -> provider(petals = sprites));
++    }
++
++    /** Only used by the /particle command; the effects set up their own particles. */
++    private static ParticleProvider<SimpleParticleType> provider(SpriteSet sprites) {
++        return (type, level, x, y, z, dx, dy, dz) -> new GlowParticle(level, x, y, z, sprites).moving(dx, dy, dz);
++    }
++
++    private void onTick(ClientTickEvent.Post event) {
++        Minecraft mc = Minecraft.getInstance();
++        ClientLevel level = mc.level;
++        if (level == null || mc.player == null || mc.isPaused()) return;
++
++        if (shown != TreeEffects.received) update(TreeEffects.received);
++        for (TreeEffects.TierUp up; (up = TreeEffects.receivedTierUps.poll()) != null; ) {
++            LightRing ring = new LightRing(up);
++            ring.playSounds(level, mc.player);
++            rings.add(ring);
++        }
++        rings.removeIf(LightRing::tick);
++        if (shown == null || shown.dimension() != level.dimension()) return;
++        for (TreeGlow tree : trees) {
++            tree.tick(level);
++            Mood.of(tree.view.species()).tick(mc, level, tree);
++        }
++    }
++
++    private void update(TreeEffects.Trees next) {
++        List<TreeGlow> old = new ArrayList<>(trees);
++        boolean sameDimension = shown != null && shown.dimension() == next.dimension();
++        trees.clear();
++        for (TreeEffects.View view : next.views()) {
++            TreeGlow tree = null;
++            for (TreeGlow o : old) {
++                if (sameDimension && o.view.origin().equals(view.origin()) && o.view.seed() == view.seed()) tree = o;
++            }
++            if (tree == null) tree = new TreeGlow(view);
++            else tree.update(view);
++            trees.add(tree);
++        }
++        shown = next;
++    }
++
++    private void onRender(RenderLevelStageEvent event) {
++        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER) return;
++        ClientLevel level = Minecraft.getInstance().level;
++        if (level == null || trees.isEmpty() && rings.isEmpty()) return;
++        Glow glow = new Glow(event);
++        if (shown != null && shown.dimension() == level.dimension()) {
++            for (TreeGlow tree : trees) tree.render(glow, level);
++        }
++        for (LightRing ring : rings) ring.render(glow, level);
++        glow.finish();
++    }
++
++    private void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
++        trees.clear();
++        rings.clear();
++        shown = null;
++        TreeEffects.received = null;
++        TreeEffects.receivedTierUps.clear();
++    }
++
++    /** 0 by day, 1 at night, with a soft change at dusk and dawn. */
++    static float night(ClientLevel level) {
++        float time = level.getDayTime() % 24_000;
++        return Math.clamp(Math.min((time - 12_300) / 1_200, (23_700 - time) / 1_200), 0f, 1f);
++    }
++
++    static double flatDistance(BlockPos origin, double x, double z) {
++        return Math.hypot(x - origin.getX() - 0.5, z - origin.getZ() - 0.5);
++    }
++}
+diff --git a/src/main/resources/assets/worldtree/lang/en_us.json b/src/main/resources/assets/worldtree/lang/en_us.json
+index 7295fd6..1c2492e 100644
+--- a/src/main/resources/assets/worldtree/lang/en_us.json
++++ b/src/main/resources/assets/worldtree/lang/en_us.json
+@@ -1 +1 @@
+-{"block.worldtree.yggdrasil_sapling":"Yggdrasil Sapling","block.worldtree.oak_world_sapling":"Yggdrasil Oak Sapling","block.worldtree.birch_world_sapling":"Yggdrasil Birch Sapling","block.worldtree.spruce_world_sapling":"Yggdrasil Spruce Sapling","block.worldtree.jungle_world_sapling":"Yggdrasil Jungle Sapling","block.worldtree.cherry_world_sapling":"Yggdrasil Cherry Sapling"}
++{"block.worldtree.yggdrasil_sapling":"Yggdrasil Sapling","block.worldtree.oak_world_sapling":"Yggdrasil Oak Sapling","block.worldtree.birch_world_sapling":"Yggdrasil Birch Sapling","block.worldtree.spruce_world_sapling":"Yggdrasil Spruce Sapling","block.worldtree.jungle_world_sapling":"Yggdrasil Jungle Sapling","block.worldtree.cherry_world_sapling":"Yggdrasil Cherry Sapling","message.worldtree.awakened":"A world tree has awakened. Its light can be seen across the land."}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/frost.json b/src/main/resources/assets/worldtree/particles/frost.json
+new file mode 100644
+index 0000000..5db481b
+--- /dev/null
++++ b/src/main/resources/assets/worldtree/particles/frost.json
+@@ -0,0 +1 @@
++{"textures": ["worldtree:frost"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/mote.json b/src/main/resources/assets/worldtree/particles/mote.json
+new file mode 100644
+index 0000000..312b6d4
+--- /dev/null
++++ b/src/main/resources/assets/worldtree/particles/mote.json
+@@ -0,0 +1 @@
++{"textures": ["worldtree:mote"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/petal.json b/src/main/resources/assets/worldtree/particles/petal.json
+new file mode 100644
+index 0000000..eae2825
+--- /dev/null
++++ b/src/main/resources/assets/worldtree/particles/petal.json
+@@ -0,0 +1 @@
++{"textures": ["minecraft:cherry_0", "minecraft:cherry_1", "minecraft:cherry_2", "minecraft:cherry_3", "minecraft:cherry_4", "minecraft:cherry_5", "minecraft:cherry_6", "minecraft:cherry_7", "minecraft:cherry_8", "minecraft:cherry_9", "minecraft:cherry_10", "minecraft:cherry_11"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/rune.json b/src/main/resources/assets/worldtree/particles/rune.json
+new file mode 100644
+index 0000000..226436b
+--- /dev/null
++++ b/src/main/resources/assets/worldtree/particles/rune.json
+@@ -0,0 +1 @@
++{"textures": ["minecraft:sga_a", "minecraft:sga_b", "minecraft:sga_c", "minecraft:sga_d", "minecraft:sga_e", "minecraft:sga_f", "minecraft:sga_g", "minecraft:sga_h", "minecraft:sga_i", "minecraft:sga_j", "minecraft:sga_k", "minecraft:sga_l", "minecraft:sga_m", "minecraft:sga_n", "minecraft:sga_o", "minecraft:sga_p", "minecraft:sga_q", "minecraft:sga_r", "minecraft:sga_s", "minecraft:sga_t", "minecraft:sga_u", "minecraft:sga_v", "minecraft:sga_w", "minecraft:sga_x", "minecraft:sga_y", "minecraft:sga_z"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/textures/particle/frost.png b/src/main/resources/assets/worldtree/textures/particle/frost.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..83d3c8b914296ff1e2721f4ffd45665e4f1225ca
+GIT binary patch
+literal 105
+zcmeAS@N?(olHy`uVBq!ia0vp^93afW1|*O0@9PFq2A(dCAr*6yfBgS%&n(2}`q<cD
+z0q2@S%MUQEI=~d`s4?kCy-Mpsm)Q<mq&q&bvavA~+Z=l!-PddZ)XU)M>gTe~DWM4f
+DqrxA#
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/main/resources/assets/worldtree/textures/particle/mote.png b/src/main/resources/assets/worldtree/textures/particle/mote.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..99e03454484174a8c698ffcae9ef76897fe092a6
+GIT binary patch
+literal 108
+zcmeAS@N?(olHy`uVBq!ia0vp^93afW1|*O0@9PFq#-1*YAr*6yfBgS%&nz^pF=>ay
+zE*A!o!=g&s44!YAA2Fn`o|t675biRCsVPk0smGjqEDVy9&&y8giuerF&fw|l=d#Wz
+Gp$P!b8z1lh
+
+literal 0
+HcmV?d00001
+

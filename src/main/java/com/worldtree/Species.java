@@ -24,7 +24,7 @@ public enum Species {
 
     public final String saplingId;
     /** Trunk centre within the sapling's block: 0.5 gives the dark oak 2x2. */
-    final double center;
+    public final double center;
     private final int[] height, crown, branches, root;
     private final double[] trunk;
 
@@ -40,7 +40,7 @@ public enum Species {
 
     public int height(int tier) { return height[tier - 1]; }
     public double trunkRadius(int tier) { return trunk[tier - 1]; }
-    int crownRadius(int tier) { return crown[tier - 1]; }
+    public int crownRadius(int tier) { return crown[tier - 1]; }
     int branches(int tier) { return branches[tier - 1]; }
-    int rootLength(int tier) { return root[tier - 1]; }
+    public int rootLength(int tier) { return root[tier - 1]; }
 }
