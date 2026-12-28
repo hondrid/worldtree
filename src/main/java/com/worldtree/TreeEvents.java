@@ -26,7 +26,7 @@ public final class TreeEvents {
 
         // A tree whose base has been chopped out stops being a tree.
         if (check && data.trees.removeIf(t -> level.isLoaded(t.origin)
-                && !level.getBlockState(t.origin).is(BlockTags.DARK_OAK_LOGS))) {
+                && !level.getBlockState(t.origin).is(Palette.of(t.species).logs()))) {
             data.setDirty();
         }
         for (WorldTree tree : data.trees) {
@@ -39,7 +39,7 @@ public final class TreeEvents {
     static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!level.getBlockState(event.getPos()).is(BlockTags.DARK_OAK_LOGS)) return;
+        if (!level.getBlockState(event.getPos()).is(BlockTags.LOGS)) return;
 
         ItemStack stack = event.getItemStack();
         boolean feeding = stack.is(Items.BONE_MEAL);
@@ -48,7 +48,7 @@ public final class TreeEvents {
 
         TreeData data = TreeData.get(level);
         WorldTree tree = data.trunkAt(event.getPos());
-        if (tree == null) return;
+        if (tree == null || !level.getBlockState(event.getPos()).is(Palette.of(tree.species).logs())) return;
 
         if (feeding) {
             int used = tree.feed(player.isShiftKeyDown() ? stack.getCount() : 1);

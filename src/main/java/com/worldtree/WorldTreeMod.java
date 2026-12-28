@@ -1,8 +1,10 @@
 package com.worldtree;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -19,9 +21,17 @@ public class WorldTreeMod {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
 
-    public static final DeferredBlock<YggdrasilSaplingBlock> SAPLING = BLOCKS.register("yggdrasil_sapling",
-            () -> new YggdrasilSaplingBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.DARK_OAK_SAPLING)));
-    public static final DeferredItem<BlockItem> SAPLING_ITEM = ITEMS.registerSimpleBlockItem("yggdrasil_sapling", SAPLING);
+    /** One sapling per species, in the order of the enum. */
+    private static final List<DeferredItem<BlockItem>> SAPLING_ITEMS = new ArrayList<>();
+
+    static {
+        for (Species species : Species.values()) {
+            String id = species.saplingId.toLowerCase(Locale.ROOT);
+            DeferredBlock<YggdrasilSaplingBlock> block = BLOCKS.register(id, () -> new YggdrasilSaplingBlock(
+                    species, BlockBehaviour.Properties.ofFullCopy(Palette.of(species).sapling())));
+            SAPLING_ITEMS.add(ITEMS.registerSimpleBlockItem(id, block));
+        }
+    }
 
     public WorldTreeMod(IEventBus modBus) {
         BLOCKS.register(modBus);
@@ -34,6 +44,8 @@ public class WorldTreeMod {
     }
 
     private void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.NATURAL_BLOCKS) event.accept(SAPLING_ITEM.get());
+        if (event.getTabKey() == CreativeModeTabs.NATURAL_BLOCKS) {
+            SAPLING_ITEMS.forEach(item -> event.accept(item.get()));
+        }
     }
 }

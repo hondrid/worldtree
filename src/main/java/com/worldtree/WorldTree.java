@@ -17,6 +17,7 @@ public final class WorldTree {
     private static final int MAX_BLOCKS_PER_TICK = 40;
 
     public final BlockPos origin;
+    final Species species;
     final long seed;
     int tier;          // highest finished tier
     int bonemeal;      // fed towards the next tier
@@ -27,7 +28,8 @@ public final class WorldTree {
     long lastDayTime;
     private List<TreeShape.Voxel> plan; // rebuilt from seed when needed
 
-    WorldTree(BlockPos origin, long seed, long dayTime) {
+    WorldTree(Species species, BlockPos origin, long seed, long dayTime) {
+        this.species = species;
         this.origin = origin;
         this.seed = seed;
         this.lastDayTime = dayTime;
@@ -81,7 +83,7 @@ public final class WorldTree {
         int duration = Tiers.growthTicks(nextTier());
         progress = (int) Math.min(duration, progress + passed);
 
-        if (plan == null) plan = TreeShape.plan(seed, nextTier());
+        if (plan == null) plan = TreeShape.plan(species, seed, nextTier());
         int target = (int) ((long) plan.size() * progress / duration);
         int limit = forced ? 2000 : MAX_BLOCKS_PER_TICK;
         for (int i = 0; i < limit && placed < target; i++) {
@@ -102,7 +104,7 @@ public final class WorldTree {
 
     /** Places the whole of tier 1 at once, like a vanilla sapling. */
     void sprout(ServerLevel level) {
-        TreeShape.plan(seed, 1).forEach(voxel -> apply(level, voxel, true));
+        TreeShape.plan(species, seed, 1).forEach(voxel -> apply(level, voxel, true));
     }
 
     private boolean apply(ServerLevel level, TreeShape.Voxel voxel, boolean sapling) {
@@ -112,9 +114,10 @@ public final class WorldTree {
 
         BlockState current = level.getBlockState(pos);
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        Palette palette = Palette.of(species);
 
         if (voxel.kind() == TreeShape.Kind.WITHER) {
-            if (current.is(Blocks.DARK_OAK_LEAVES)) level.setBlock(pos, Blocks.AIR.defaultBlockState(), flags);
+            if (current.is(palette.leaves())) level.setBlock(pos, Blocks.AIR.defaultBlockState(), flags);
             return true;
         }
 
@@ -135,11 +138,11 @@ public final class WorldTree {
 
         BlockState state;
         if (leaf) {
-            state = Blocks.DARK_OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+            state = palette.leaves().defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
         } else if (voxel.kind() == TreeShape.Kind.TRUNK && sapling) {
-            state = Blocks.DARK_OAK_LOG.defaultBlockState();
+            state = palette.log().defaultBlockState();
         } else {
-            state = Blocks.DARK_OAK_WOOD.defaultBlockState();
+            state = palette.wood().defaultBlockState();
         }
         level.setBlock(pos, state, flags);
         return true;
@@ -147,15 +150,16 @@ public final class WorldTree {
 
     /** True if pos is close enough to the base to count as feeding this tree. */
     boolean isTrunk(BlockPos pos) {
-        double reach = Tiers.TRUNK_RADIUS[tier - 1] * 1.6 + 1.5;
-        double dx = pos.getX() - origin.getX() - 0.5;
-        double dz = pos.getZ() - origin.getZ() - 0.5;
+        double reach = species.trunkRadius(tier) * 1.6 + 1.5;
+        double dx = pos.getX() - origin.getX() - species.center;
+        double dz = pos.getZ() - origin.getZ() - species.center;
         int dy = pos.getY() - origin.getY();
         return dy >= -3 && dy <= 6 && dx * dx + dz * dz <= reach * reach;
     }
 
     CompoundTag save() {
         CompoundTag tag = new CompoundTag();
+        tag.putString("species", species.name());
         tag.putLong("origin", origin.asLong());
         tag.putLong("seed", seed);
         tag.putInt("tier", tier);
@@ -168,7 +172,9 @@ public final class WorldTree {
     }
 
     static WorldTree load(CompoundTag tag) {
-        WorldTree tree = new WorldTree(BlockPos.of(tag.getLong("origin")), tag.getLong("seed"), tag.getLong("lastDayTime"));
+        // Trees saved before there were species are all dark oak.
+        Species species = tag.contains("species") ? Species.valueOf(tag.getString("species")) : Species.DARK_OAK;
+        WorldTree tree = new WorldTree(species, BlockPos.of(tag.getLong("origin")), tag.getLong("seed"), tag.getLong("lastDayTime"));
         tree.tier = tag.getInt("tier");
         tree.bonemeal = tag.getInt("bonemeal");
         tree.progress = tag.getInt("progress");

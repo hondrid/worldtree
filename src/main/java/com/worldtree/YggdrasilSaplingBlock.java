@@ -16,16 +16,20 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class YggdrasilSaplingBlock extends BushBlock implements BonemealableBlock {
-    public static final MapCodec<YggdrasilSaplingBlock> CODEC = simpleCodec(YggdrasilSaplingBlock::new);
     private static final VoxelShape SHAPE = Block.box(2, 0, 2, 14, 12, 14);
 
-    public YggdrasilSaplingBlock(Properties properties) {
+    private final Species species;
+    private final MapCodec<YggdrasilSaplingBlock> codec;
+
+    public YggdrasilSaplingBlock(Species species, Properties properties) {
         super(properties);
+        this.species = species;
+        this.codec = simpleCodec(p -> new YggdrasilSaplingBlock(species, p));
     }
 
     @Override
     protected MapCodec<? extends BushBlock> codec() {
-        return CODEC;
+        return codec;
     }
 
     @Override
@@ -36,9 +40,10 @@ public class YggdrasilSaplingBlock extends BushBlock implements BonemealableBloc
     /** Bone meal is only used up if there is room for the trunk. */
     @Override
     public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state) {
-        for (int y = 1; y <= 7; y++) {
-            for (int x = 0; x <= 1; x++) {
-                for (int z = 0; z <= 1; z++) {
+        int width = species == Species.DARK_OAK ? 1 : 0;
+        for (int y = 1; y < species.height(1); y++) {
+            for (int x = 0; x <= width; x++) {
+                for (int z = 0; z <= width; z++) {
                     BlockState above = level.getBlockState(pos.offset(x, y, z));
                     if (!above.isAir() && !above.canBeReplaced()) return false;
                 }
@@ -55,7 +60,7 @@ public class YggdrasilSaplingBlock extends BushBlock implements BonemealableBloc
     @Override
     public void performBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state) {
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-        WorldTree tree = new WorldTree(pos.immutable(), random.nextLong(), level.getDayTime());
+        WorldTree tree = new WorldTree(species, pos.immutable(), random.nextLong(), level.getDayTime());
         tree.sprout(level);
         TreeData data = TreeData.get(level);
         data.trees.add(tree);

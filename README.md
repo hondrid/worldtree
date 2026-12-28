@@ -3,11 +3,14 @@
 Build: `./gradlew build` (jar lands in `build/libs/`). Try it: `./gradlew runClient`.
 
 ## Playing
-- Craft: 8 dark oak saplings around a golden apple, or take it from the Natural Blocks creative tab.
-- Plant one sapling and use bone meal once: a dark oak grows.
+- Craft: 8 saplings of one kind around a golden apple, or take one from the Natural Blocks creative tab.
+  Kinds: dark oak, oak, birch, spruce, jungle, cherry.
+- Plant one sapling and use bone meal once: a young tree of that kind grows.
 - Use bone meal on the logs at the base to feed it. Sneak to feed a whole stack.
 - Right-click the base with an empty hand for tier, bone meal, water and progress.
 - Testing: `/worldtree finish` (cheats on) completes the next tier quickly, ignoring water.
+
+Heights below are for dark oak; other kinds differ (see `Species.java`). Costs are the same for all.
 
 | Tier | Height | Bone meal | Water sources | Within | Growth (MC days) |
 |---|---|---|---|---|---|

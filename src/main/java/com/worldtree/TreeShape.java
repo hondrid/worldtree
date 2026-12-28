@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Procedural tree geometry with no Minecraft imports. The same seed and tier always
- * give the same list, so a half-grown tree only has to save how far it got.
+ * Procedural tree geometry with no Minecraft imports. The same species, seed and tier
+ * always give the same list, so a half-grown tree only has to save how far it got.
  */
 public final class TreeShape {
     public enum Kind { ROOT, TRUNK, BRANCH, LEAF, WITHER }
@@ -19,24 +19,38 @@ public final class TreeShape {
     private record Pos(int x, int y, int z) {}
 
     /** The blocks to add (or wither) to go from tier-1 to tier, in growth order. */
-    public static List<Voxel> plan(long seed, int tier) {
+    public static List<Voxel> plan(Species species, long seed, int tier) {
         Map<Pos, Kind> tree = new LinkedHashMap<>();
         List<Voxel> added = new ArrayList<>();
         for (int t = 1; t <= tier; t++) {
-            added = grow(tree, seed, t);
+            added = grow(tree, species, seed, t);
         }
         return added;
     }
 
-    private static List<Voxel> grow(Map<Pos, Kind> tree, long seed, int tier) {
+    private static List<Voxel> grow(Map<Pos, Kind> tree, Species species, long seed, int tier) {
         Random random = new Random(seed * 31 + tier);
         Map<Pos, Kind> part = new LinkedHashMap<>();
         if (tier == 1) {
-            darkOak(part, random);
+            switch (species) {
+                case DARK_OAK -> darkOak(part, random);
+                case OAK -> youngOak(part, random);
+                case BIRCH -> youngBirch(part, random);
+                case SPRUCE -> spruceCrown(part, random, species, 1);
+                case JUNGLE -> youngJungle(part, random);
+                case CHERRY -> youngCherry(part, random);
+            }
         } else {
-            roots(part, random, tier);
-            trunk(part, tier);
-            crown(part, random, tier);
+            roots(part, random, species, tier);
+            if (species != Species.CHERRY) trunk(part, species, tier);
+            switch (species) {
+                case DARK_OAK -> darkOakCrown(part, random, species, tier);
+                case OAK -> oakCrown(part, random, species, tier);
+                case BIRCH -> birchCrown(part, random, species, tier);
+                case SPRUCE -> spruceCrown(part, random, species, tier);
+                case JUNGLE -> jungleCrown(part, random, species, tier);
+                case CHERRY -> cherry(part, random, species, tier);
+            }
         }
 
         List<Voxel> added = new ArrayList<>();
@@ -53,7 +67,7 @@ public final class TreeShape {
 
         // Old low foliage withers away as the crown climbs past it.
         if (tier > 1) {
-            int cutoff = Tiers.HEIGHT[tier - 1] / 2;
+            int cutoff = species.height(tier) / 2;
             List<Pos> withered = new ArrayList<>();
             tree.forEach((p, kind) -> {
                 if (kind == Kind.LEAF && p.y < cutoff && !part.containsKey(p)) withered.add(p);
@@ -74,26 +88,32 @@ public final class TreeShape {
         blob(out, random, 0.5, 7.0, 0.5, 2.8, 1.2);
     }
 
-    private static void trunk(Map<Pos, Kind> out, int tier) {
-        int height = Tiers.HEIGHT[tier - 1];
-        double base = Tiers.TRUNK_RADIUS[tier - 1];
+    private static void trunk(Map<Pos, Kind> out, Species species, int tier) {
+        int height = species.height(tier);
+        double base = species.trunkRadius(tier);
+        double c = species.center;
+        // Spruce and birch run nearly to the tip; the others branch out below it.
+        int top = species == Species.SPRUCE ? height - 2 : species == Species.BIRCH ? height * 9 / 10 : height * 4 / 5;
         // Starts below ground so uneven terrain does not leave the trunk floating.
-        for (int y = -3; y <= height * 4 / 5; y++) {
+        for (int y = -3; y <= top; y++) {
             double up = Math.max(0, y) / (double) height;
             double flare = Math.max(0, 1 - up / 0.12) * base * 0.45;
-            double r = base * (1 - 0.5 * up) + flare;
+            double r = base * (1 - (species == Species.SPRUCE ? 0.85 : 0.5) * up) + flare;
             int reach = (int) Math.ceil(r) + 1;
             for (int x = -reach; x <= reach; x++)
                 for (int z = -reach; z <= reach; z++) {
-                    double dx = x - 0.5, dz = z - 0.5;
+                    double dx = x - c, dz = z - c;
                     if (dx * dx + dz * dz <= r * r) out.put(new Pos(x, y, z), Kind.TRUNK);
                 }
         }
     }
 
-    private static void roots(Map<Pos, Kind> out, Random random, int tier) {
-        double base = Tiers.TRUNK_RADIUS[tier - 1];
-        double length = Tiers.ROOT_LENGTH[tier - 1];
+    private static void roots(Map<Pos, Kind> out, Random random, Species species, int tier) {
+        double base = species.trunkRadius(tier);
+        double length = species.rootLength(tier);
+        double c = species.center;
+        // Jungle trees stand on tall buttress roots.
+        double rise = species == Species.JUNGLE ? 2.2 : 0.9;
         double turn = random.nextDouble() * Math.PI * 2;
         // Three great roots, one for each well, with smaller ones between them.
         int count = 3 + tier;
@@ -104,18 +124,18 @@ public final class TreeShape {
             double bend = (random.nextDouble() - 0.5) * 1.2;
             double end = angle + bend;
             limb(out, Kind.ROOT,
-                    0.5, base * 0.9, 0.5,
-                    0.5 + StrictMath.cos(angle) * reach * 0.55, base * 0.35, 0.5 + StrictMath.sin(angle) * reach * 0.55,
-                    0.5 + StrictMath.cos(end) * reach, -4, 0.5 + StrictMath.sin(end) * reach,
+                    c, base * rise, c,
+                    c + StrictMath.cos(angle) * reach * 0.55, base * 0.35, c + StrictMath.sin(angle) * reach * 0.55,
+                    c + StrictMath.cos(end) * reach, -4, c + StrictMath.sin(end) * reach,
                     base * (great ? 0.6 : 0.35));
         }
     }
 
-    private static void crown(Map<Pos, Kind> out, Random random, int tier) {
-        int height = Tiers.HEIGHT[tier - 1];
-        double base = Tiers.TRUNK_RADIUS[tier - 1];
-        double crown = Tiers.CROWN_RADIUS[tier - 1];
-        int count = Tiers.BRANCHES[tier - 1];
+    private static void darkOakCrown(Map<Pos, Kind> out, Random random, Species species, int tier) {
+        int height = species.height(tier);
+        double base = species.trunkRadius(tier);
+        double crown = species.crownRadius(tier);
+        int count = species.branches(tier);
         double turn = random.nextDouble() * Math.PI * 2;
         double puff = Math.max(3.0, crown * 0.24);
 
@@ -136,6 +156,182 @@ public final class TreeShape {
         double top = height * 0.8;
         limb(out, Kind.BRANCH, 0.5, top, 0.5, 0.5, height * 0.87, 0.5, 0.5, height * 0.93, 0.5, base * 0.4);
         blob(out, random, 0.5, height * 0.92, 0.5, crown * 0.45, 0.45);
+    }
+
+    private static void column(Map<Pos, Kind> out, int top) {
+        for (int y = 0; y <= top; y++) out.put(new Pos(0, y, 0), Kind.TRUNK);
+    }
+
+    private static void youngOak(Map<Pos, Kind> out, Random random) {
+        column(out, 4);
+        blob(out, random, 0, 4.5, 0, 3.0, 0.8);
+    }
+
+    private static void youngBirch(Map<Pos, Kind> out, Random random) {
+        column(out, 6);
+        blob(out, random, 0, 5.5, 0, 2.0, 1.4);
+    }
+
+    private static void youngJungle(Map<Pos, Kind> out, Random random) {
+        column(out, 7);
+        blob(out, random, 0, 8, 0, 3.0, 0.45);
+        blob(out, random, 1, 5, 0, 1.6, 0.6);
+    }
+
+    private static void youngCherry(Map<Pos, Kind> out, Random random) {
+        column(out, 2);
+        int side = random.nextBoolean() ? 1 : -1;
+        limb(out, Kind.TRUNK, 0, 2, 0, side, 3, 0, side * 2, 5, 0, 0.9);
+        blob(out, random, side * 2, 5.5, 0, 3.8, 0.45);
+    }
+
+    /** Oak: a stout trunk under one big round dome. */
+    private static void oakCrown(Map<Pos, Kind> out, Random random, Species species, int tier) {
+        int height = species.height(tier);
+        double base = species.trunkRadius(tier);
+        double crown = species.crownRadius(tier);
+        int count = species.branches(tier);
+        double turn = random.nextDouble() * Math.PI * 2;
+        double puff = Math.max(3.0, crown * 0.27);
+        double middle = height * 0.66, tall = height * 0.26;
+
+        for (int i = 0; i < count; i++) {
+            // Spread the branch tips evenly over the dome.
+            double lift = -0.45 + 1.35 * (i + 0.5) / count;
+            double flat = Math.sqrt(Math.max(0, 1 - lift * lift));
+            double angle = turn + i * 2.39996;
+            double reach = crown * 0.75 * flat * (0.85 + 0.15 * random.nextDouble());
+            double ex = StrictMath.cos(angle) * reach, ez = StrictMath.sin(angle) * reach;
+            double ey = middle + lift * tall;
+            limb(out, Kind.BRANCH, 0, height * 0.42 + height * 0.2 * (i / (double) count), 0,
+                    ex * 0.4, ey, ez * 0.4, ex, ey, ez, base * 0.45);
+            blob(out, random, ex, ey, ez, puff, 0.8);
+        }
+        limb(out, Kind.BRANCH, 0, height * 0.78, 0, 0, height * 0.84, 0, 0, height * 0.9, 0, base * 0.4);
+        blob(out, random, 0, height * 0.86, 0, crown * 0.45, 0.6);
+    }
+
+    /** Birch: tall and slender, with short upswept branches and a narrow oval crown. */
+    private static void birchCrown(Map<Pos, Kind> out, Random random, Species species, int tier) {
+        int height = species.height(tier);
+        double base = species.trunkRadius(tier);
+        double crown = species.crownRadius(tier);
+        int count = species.branches(tier);
+        double turn = random.nextDouble() * Math.PI * 2;
+        double puff = Math.max(2.2, crown * 0.3);
+
+        for (int i = 0; i < count; i++) {
+            double f = (i + 0.5) / count;
+            double angle = turn + i * 2.39996;
+            double reach = crown * (0.35 + 0.65 * Math.sin(Math.PI * (0.15 + 0.75 * f)))
+                    * (0.75 + 0.25 * random.nextDouble());
+            double sy = height * (0.38 + 0.5 * f);
+            double ey = sy + reach * 0.6;
+            double ex = StrictMath.cos(angle) * reach, ez = StrictMath.sin(angle) * reach;
+            limb(out, Kind.BRANCH, 0, sy, 0, ex * 0.7, sy + 1, ez * 0.7, ex, ey, ez, base * 0.4);
+            blob(out, random, ex, ey, ez, puff, 1.1);
+        }
+        blob(out, random, 0, height * 0.93, 0, puff, 1.8);
+    }
+
+    /** Spruce: stacked whorls of drooping boughs that narrow to a point. */
+    private static void spruceCrown(Map<Pos, Kind> out, Random random, Species species, int tier) {
+        int height = species.height(tier);
+        double base = species.trunkRadius(tier);
+        double crown = species.crownRadius(tier);
+        if (tier == 1) {
+            column(out, height - 2);
+            for (int y = 2; y < height; y++) {
+                double r = crown * (height - y) / (height - 2.0) - (y % 2 == 0 ? 0 : 1);
+                if (r > 0) blob(out, random, 0, y, 0, Math.max(0.8, r), 0.2);
+            }
+            out.putIfAbsent(new Pos(0, height, 0), Kind.LEAF);
+            return;
+        }
+        int layers = species.branches(tier);
+        double turn = random.nextDouble() * Math.PI * 2;
+        for (int layer = 0; layer < layers; layer++) {
+            double f = layer / (double) layers;
+            double y = height * (0.25 + 0.68 * f);
+            double reach = crown * (1 - 0.85 * f);
+            int boughs = Math.max(5, (int) (reach / 3.5) + 4);
+            for (int i = 0; i < boughs; i++) {
+                double angle = turn + layer * 0.8 + i * Math.PI * 2 / boughs;
+                double length = reach * (0.85 + 0.15 * random.nextDouble());
+                double ex = StrictMath.cos(angle) * length, ez = StrictMath.sin(angle) * length;
+                double ey = y - length * 0.22;
+                limb(out, Kind.BRANCH, 0, y, 0, ex * 0.55, y + length * 0.04, ez * 0.55, ex, ey, ez, base * 0.22);
+                double puff = Math.max(1.8, reach * 0.17);
+                blob(out, random, ex * 0.45, y, ez * 0.45, puff * 1.2, 0.35);
+                blob(out, random, ex * 0.75, (y + ey) / 2 + 1, ez * 0.75, puff, 0.35);
+                blob(out, random, ex, ey + 0.5, ez, puff * 0.6, 0.5);
+            }
+        }
+        double tip = Math.max(2.0, crown * 0.12);
+        blob(out, random, 0, height * 0.94, 0, tip, 1.2);
+        for (int y = height - 2; y <= height; y++) out.putIfAbsent(new Pos(0, y, 0), Kind.LEAF);
+    }
+
+    /** Jungle: a long bare trunk, a few heavy arms holding flat pads, and stray tufts. */
+    private static void jungleCrown(Map<Pos, Kind> out, Random random, Species species, int tier) {
+        int height = species.height(tier);
+        double base = species.trunkRadius(tier);
+        double crown = species.crownRadius(tier);
+        int arms = species.branches(tier);
+        double turn = random.nextDouble() * Math.PI * 2;
+
+        for (int i = 0; i < arms; i++) {
+            double angle = turn + i * Math.PI * 2 / arms + (random.nextDouble() - 0.5) * 0.6;
+            double reach = crown * (0.55 + 0.25 * random.nextDouble());
+            double ex = StrictMath.cos(angle) * reach, ez = StrictMath.sin(angle) * reach;
+            double ey = height * (0.80 + 0.14 * random.nextDouble());
+            limb(out, Kind.BRANCH, 0, height * 0.72, 0, ex * 0.3, ey, ez * 0.3, ex, ey, ez, base * 0.55);
+            blob(out, random, ex, ey + 1, ez, Math.max(3.0, crown * 0.42), 0.3);
+        }
+        blob(out, random, 0, height * 0.93, 0, crown * 0.55, 0.3);
+        for (int i = 0; i < arms; i++) {
+            double angle = random.nextDouble() * Math.PI * 2;
+            double y = height * (0.2 + 0.45 * random.nextDouble());
+            double reach = base + crown * 0.2;
+            double ex = StrictMath.cos(angle) * reach, ez = StrictMath.sin(angle) * reach;
+            limb(out, Kind.BRANCH, 0, y, 0, ex * 0.6, y, ez * 0.6, ex, y + 1, ez, base * 0.25);
+            blob(out, random, ex, y + 2, ez, Math.max(2.0, crown * 0.12), 0.55);
+        }
+    }
+
+    /** Cherry: a leaning trunk that forks low into a wide, flat, weeping canopy. */
+    private static void cherry(Map<Pos, Kind> out, Random random, Species species, int tier) {
+        int height = species.height(tier);
+        double base = species.trunkRadius(tier);
+        double crown = species.crownRadius(tier);
+        int arms = species.branches(tier);
+        double turn = random.nextDouble() * Math.PI * 2;
+
+        double fork = height * 0.4;
+        double fx = StrictMath.cos(turn) * base * 1.3, fz = StrictMath.sin(turn) * base * 1.3;
+        limb(out, Kind.TRUNK, 0, -3, 0, -fx * 0.5, fork * 0.5, -fz * 0.5, fx, fork, fz, base * 1.25);
+
+        for (int i = 0; i < arms; i++) {
+            double angle = turn + i * Math.PI * 2 / arms + (random.nextDouble() - 0.5) * 0.7;
+            double reach = crown * (0.6 + 0.2 * random.nextDouble());
+            double ex = fx + StrictMath.cos(angle) * reach, ez = fz + StrictMath.sin(angle) * reach;
+            double ey = height * (0.66 + 0.2 * random.nextDouble());
+            limb(out, Kind.BRANCH, fx, fork - 1, fz,
+                    fx + (ex - fx) * 0.25, ey + height * 0.1, fz + (ez - fz) * 0.25, ex, ey, ez, base * 0.6);
+            double puff = Math.max(3.0, crown * 0.36);
+            blob(out, random, ex, ey + 1, ez, puff, 0.42);
+            blob(out, random, (fx + ex) / 2, ey + height * 0.08, (fz + ez) / 2, puff, 0.42);
+            // Hanging strands around the rim of each pad.
+            for (int s = 0; s < 4 + tier * 3; s++) {
+                double a = random.nextDouble() * Math.PI * 2;
+                double d = puff * (0.4 + 0.45 * random.nextDouble());
+                int x = (int) Math.round(ex + StrictMath.cos(a) * d);
+                int z = (int) Math.round(ez + StrictMath.sin(a) * d);
+                int drop = 2 + random.nextInt(Math.max(1, height / 7));
+                for (int y = (int) ey; y >= ey - drop; y--) out.putIfAbsent(new Pos(x, y, z), Kind.LEAF);
+            }
+        }
+        blob(out, random, fx, height * 0.88, fz, crown * 0.45, 0.3);
     }
 
     /** A tapering curve from a to c, pulled towards b. */
