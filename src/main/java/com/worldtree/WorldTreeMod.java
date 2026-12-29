@@ -31,6 +31,10 @@ public class WorldTreeMod {
     public static final Supplier<SimpleParticleType> RUNE = PARTICLES.register("rune", () -> new SimpleParticleType(false));
     public static final Supplier<SimpleParticleType> FROST = PARTICLES.register("frost", () -> new SimpleParticleType(false));
     public static final Supplier<SimpleParticleType> PETAL = PARTICLES.register("petal", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> WISP = PARTICLES.register("wisp", () -> new SimpleParticleType(false));
+
+    /** Has no item: only the trees place it. */
+    static final DeferredBlock<WispBlock> WISP_BLOCK = BLOCKS.register("wisp", WispBlock::new);
 
     /** One sapling per species, in the order of the enum. */
     private static final List<DeferredItem<BlockItem>> SAPLING_ITEMS = new ArrayList<>();

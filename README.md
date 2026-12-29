@@ -23,7 +23,9 @@ Heights below are for dark oak; other kinds differ (see `Species.java`). Costs a
 Water counts from 6 below the sapling to 2 above. Balance numbers are in `Tiers.java`.
 
 ## Effects
-All drawn on the client; the only blocks they place are a few flowers on bare grass at each tier-up.
+Drawn on the client, except for the wisps and a few flowers that open on bare grass at each tier-up.
+- Wisps light the shade under the crown (from tier 2). They are real light blocks that you can walk and
+  build through, and they go out if the tree is felled. Spacing and brightness are in `CanopyLights.java`.
 - Sap veins on the trunk beat like a heart. They flare when fed, dim when thirsty, and shine while growing.
 - Each kind has its own air, sap colour and tier-up flower. Edit them in `client/Mood.java` and `Palette.java`.
 - Reaching a tier rings a bell and rolls a ring of light over the ground. The last tier also raises a beam.

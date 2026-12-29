@@ -40,6 +40,16 @@ public final class WorldTreeClient {
         event.registerSpriteSet(WorldTreeMod.RUNE.get(), sprites -> provider(runes = sprites));
         event.registerSpriteSet(WorldTreeMod.FROST.get(), sprites -> provider(frost = sprites));
         event.registerSpriteSet(WorldTreeMod.PETAL.get(), sprites -> provider(petals = sprites));
+        event.registerSpriteSet(WorldTreeMod.WISP.get(), WorldTreeClient::wisp);
+    }
+
+    /** The visible part of a light under the canopy, in its tree's sap colour. */
+    private static ParticleProvider<SimpleParticleType> wisp(SpriteSet sprites) {
+        return (type, level, x, y, z, kind, dy, dz) -> {
+            Mood[] moods = Mood.values();
+            Mood mood = moods[Math.clamp((int) kind, 0, moods.length - 1)];
+            return new GlowParticle(level, x, y, z, sprites).color(mood.sap).size(0.16f).sway(0.0008f).lasting(80);
+        };
     }
 
     /** Only used by the /particle command; the effects set up their own particles. */

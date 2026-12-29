@@ -27,6 +27,7 @@ public final class WorldTree {
     boolean forced;    // set by /worldtree finish
     long lastDayTime;
     private int bloomAge = -1; // ticks since the last tier-up while flowers open, not saved
+    final CanopyLights lights = new CanopyLights();
     private List<TreeShape.Voxel> plan; // rebuilt from seed when needed
 
     WorldTree(Species species, BlockPos origin, long seed, long dayTime) {
@@ -119,7 +120,7 @@ public final class WorldTree {
                 origin.getX() + (int) Math.round(Math.cos(angle) * radius), origin.getY() + 6,
                 origin.getZ() + (int) Math.round(Math.sin(angle) * radius));
         if (!level.isLoaded(pos)) return;
-        for (int i = 0; i < 13 && level.getBlockState(pos).isAir(); i++) pos.move(0, -1, 0);
+        for (int i = 0; i < 13 && (level.getBlockState(pos).isAir() || level.getBlockState(pos).getBlock() instanceof WispBlock); i++) pos.move(0, -1, 0);
         if (!level.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return;
         pos.move(0, 1, 0);
         if (level.getBlockState(pos).isAir()) {
@@ -200,6 +201,8 @@ public final class WorldTree {
         tag.putInt("placed", placed);
         tag.putBoolean("forced", forced);
         tag.putLong("lastDayTime", lastDayTime);
+        tag.putLongArray("groundLights", lights.save(false));
+        tag.putLongArray("crownLights", lights.save(true));
         return tag;
     }
 
@@ -212,6 +215,9 @@ public final class WorldTree {
         tree.progress = tag.getInt("progress");
         tree.placed = tag.getInt("placed");
         tree.forced = tag.getBoolean("forced");
+        // Trees saved before there were lights have none yet and get them as they tick.
+        tree.lights.load(tree.origin, tag.getLongArray("groundLights"), false);
+        tree.lights.load(tree.origin, tag.getLongArray("crownLights"), true);
         return tree;
     }
 }
