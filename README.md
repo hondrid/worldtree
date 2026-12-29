@@ -24,8 +24,9 @@ Water counts from 6 below the sapling to 2 above. Balance numbers are in `Tiers.
 
 ## Effects
 Drawn on the client, except for the wisps and a few flowers that open on bare grass at each tier-up.
-- Wisps light the shade under the crown (from tier 2). They are real light blocks that you can walk and
-  build through, and they go out if the tree is felled. Spacing and brightness are in `CanopyLights.java`.
+- Wisps light the shade under the crown, the trunk and the bare branches, from tier 2. They are real light
+  blocks that you can walk and build through, and they go out if their branch or the whole tree is cut.
+  Spacing is in `CanopyLights.java` (ground, crown) and `BarkLights.java` (trunk, branches).
 - Sap veins on the trunk beat like a heart. They flare when fed, dim when thirsty, and shine while growing.
 - Each kind has its own air, sap colour and tier-up flower. Edit them in `client/Mood.java` and `Palette.java`.
 - Reaching a tier rings a bell and rolls a ring of light over the ground. The last tier also raises a beam.

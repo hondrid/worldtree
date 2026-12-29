@@ -2,6 +2,7 @@ package com.worldtree;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,48 @@ public final class TreeShape {
             added = grow(tree, species, seed, t);
         }
         return added;
+    }
+
+    /**
+     * Pieces of bare trunk and branch, from the bottom up, picked so that no other bark at or above
+     * {@code lowest} is more than {@code gap} steps from one. Rebuilds the whole tree, so it is slow.
+     */
+    public static List<Voxel> perches(Species species, long seed, int tier, int lowest, int gap) {
+        Map<Pos, Kind> tree = new LinkedHashMap<>();
+        for (int t = 1; t <= tier; t++) grow(tree, species, seed, t);
+
+        List<Pos> bark = new ArrayList<>();
+        tree.forEach((p, kind) -> {
+            if (kind != Kind.LEAF && p.y >= lowest && !(isWood(tree, p.x + 1, p.y, p.z) && isWood(tree, p.x - 1, p.y, p.z)
+                    && isWood(tree, p.x, p.y, p.z + 1) && isWood(tree, p.x, p.y, p.z - 1))) bark.add(p);
+        });
+        bark.sort(Comparator.comparingInt(Pos::y).thenComparingInt(Pos::x).thenComparingInt(Pos::z));
+
+        List<Voxel> out = new ArrayList<>();
+        // Chosen perches by gap-sized cell, so only nearby ones have to be compared.
+        Map<Pos, List<Pos>> cells = new HashMap<>();
+        for (Pos p : bark) {
+            int cx = Math.floorDiv(p.x, gap), cy = Math.floorDiv(p.y, gap), cz = Math.floorDiv(p.z, gap);
+            if (isCovered(cells, p, cx, cy, cz, gap)) continue;
+            cells.computeIfAbsent(new Pos(cx, cy, cz), c -> new ArrayList<>()).add(p);
+            out.add(new Voxel(p.x, p.y, p.z, tree.get(p)));
+        }
+        return out;
+    }
+
+    private static boolean isWood(Map<Pos, Kind> tree, int x, int y, int z) {
+        Kind kind = tree.get(new Pos(x, y, z));
+        return kind != null && kind != Kind.LEAF;
+    }
+
+    private static boolean isCovered(Map<Pos, List<Pos>> cells, Pos p, int cx, int cy, int cz, int gap) {
+        for (int x = cx - 1; x <= cx + 1; x++)
+            for (int y = cy - 1; y <= cy + 1; y++)
+                for (int z = cz - 1; z <= cz + 1; z++)
+                    for (Pos o : cells.getOrDefault(new Pos(x, y, z), List.of())) {
+                        if (Math.abs(o.x - p.x) + Math.abs(o.y - p.y) + Math.abs(o.z - p.z) <= gap) return true;
+                    }
+        return false;
     }
 
     private static List<Voxel> grow(Map<Pos, Kind> tree, Species species, long seed, int tier) {

@@ -28,6 +28,7 @@ public final class WorldTree {
     long lastDayTime;
     private int bloomAge = -1; // ticks since the last tier-up while flowers open, not saved
     final CanopyLights lights = new CanopyLights();
+    final BarkLights barkLights = new BarkLights();
     private List<TreeShape.Voxel> plan; // rebuilt from seed when needed
 
     WorldTree(Species species, BlockPos origin, long seed, long dayTime) {
@@ -203,6 +204,7 @@ public final class WorldTree {
         tag.putLong("lastDayTime", lastDayTime);
         tag.putLongArray("groundLights", lights.save(false));
         tag.putLongArray("crownLights", lights.save(true));
+        tag.putLongArray("barkLights", barkLights.save());
         return tag;
     }
 
@@ -218,6 +220,7 @@ public final class WorldTree {
         // Trees saved before there were lights have none yet and get them as they tick.
         tree.lights.load(tree.origin, tag.getLongArray("groundLights"), false);
         tree.lights.load(tree.origin, tag.getLongArray("crownLights"), true);
+        tree.barkLights.load(tag.getLongArray("barkLights"));
         return tree;
     }
 }

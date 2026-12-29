@@ -1,0 +1,260 @@
+diff --git a/README.md b/README.md
+index 4f0bf28..641a993 100644
+--- a/README.md
++++ b/README.md
+@@ -24,8 +24,9 @@ Water counts from 6 below the sapling to 2 above. Balance numbers are in `Tiers.
+ 
+ ## Effects
+ Drawn on the client, except for the wisps and a few flowers that open on bare grass at each tier-up.
+-- Wisps light the shade under the crown (from tier 2). They are real light blocks that you can walk and
+-  build through, and they go out if the tree is felled. Spacing and brightness are in `CanopyLights.java`.
++- Wisps light the shade under the crown, the trunk and the bare branches, from tier 2. They are real light
++  blocks that you can walk and build through, and they go out if their branch or the whole tree is cut.
++  Spacing is in `CanopyLights.java` (ground, crown) and `BarkLights.java` (trunk, branches).
+ - Sap veins on the trunk beat like a heart. They flare when fed, dim when thirsty, and shine while growing.
+ - Each kind has its own air, sap colour and tier-up flower. Edit them in `client/Mood.java` and `Palette.java`.
+ - Reaching a tier rings a bell and rolls a ring of light over the ground. The last tier also raises a beam.
+diff --git a/gradle.properties b/gradle.properties
+index fb180d8..4e594d7 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -32,7 +32,7 @@ mod_name=World Tree
+ # The license of the mod. Review your options at https://choosealicense.com/. All Rights Reserved is the default.
+ mod_license=All Rights Reserved
+ # The mod version. See https://semver.org/
+-mod_version=0.3.0
++mod_version=0.4.0
+ # The group ID for the mod. It is only important when publishing as an artifact to a Maven repository.
+ # This should match the base package used for the mod sources.
+ # See https://maven.apache.org/guides/mini/guide-naming-conventions.html
+diff --git a/src/main/java/com/worldtree/BarkLights.java b/src/main/java/com/worldtree/BarkLights.java
+new file mode 100644
+index 0000000..78e6384
+--- /dev/null
++++ b/src/main/java/com/worldtree/BarkLights.java
+@@ -0,0 +1,97 @@
++package com.worldtree;
++
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.CompletableFuture;
++import java.util.stream.LongStream;
++import net.minecraft.Util;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.level.block.Block;
++
++/** The wisps that hover beside the trunk and branches of one tree. {@link CanopyLights} does the ground. */
++final class BarkLights {
++    /** No bark is further than this from a perch. Lower it for more light. */
++    private static final int GAP = 12;
++    /** Perches start above the light of the ground wisps. */
++    private static final int LOWEST = 7;
++    /** Bark that already gets this much light, from the sky or another wisp, is left alone. */
++    private static final int BRIGHT_ENOUGH = 8;
++    private static final int INTERVAL = 10, CHECKS = 8;
++
++    /** Where each wisp is, by the piece of wood it belongs to. */
++    private final Map<BlockPos, BlockPos> lit = new HashMap<>();
++    /** Working out the perches of a big tree takes a moment, so it is done off the main thread. */
++    private CompletableFuture<List<BlockPos>> perches = CompletableFuture.completedFuture(List.of());
++    private int perchTier, next;
++
++    /** Returns true when a wisp was added or lost. */
++    boolean tick(ServerLevel level, WorldTree tree) {
++        // Half an interval away from the ground lights, so the two never place on the same tick.
++        if (level.getGameTime() % INTERVAL != INTERVAL / 2 || !level.isLoaded(tree.origin)) return false;
++        if (tree.tier != perchTier) {
++            perchTier = tree.tier;
++            next = 0;
++            Species species = tree.species;
++            BlockPos origin = tree.origin;
++            long seed = tree.seed;
++            int tier = tree.tier;
++            perches = CompletableFuture.supplyAsync(() -> TreeShape.perches(species, seed, tier, LOWEST, GAP).stream()
++                    .map(v -> origin.offset(v.x(), v.y(), v.z())).toList(), Util.backgroundExecutor());
++        }
++        if (!perches.isDone() || perches.isCompletedExceptionally()) return false;
++
++        List<BlockPos> spots = perches.join();
++        boolean changed = false;
++        for (int i = 0; i < CHECKS && !spots.isEmpty(); i++) {
++            BlockPos wood = spots.get(next);
++            next = (next + 1) % spots.size();
++            if (!level.isLoaded(wood)) continue;
++            boolean standing = level.getBlockState(wood).is(Palette.of(tree.species).logs());
++            BlockPos old = lit.get(wood);
++            if (old != null) {
++                boolean glowing = CanopyLights.isWisp(level, old);
++                if (glowing && standing) continue;
++                if (glowing) level.removeBlock(old, false); // its branch was cut away
++                lit.remove(wood);
++                changed = true;
++            }
++            BlockPos pos = standing ? beside(level, wood) : null;
++            if (pos == null || level.getRawBrightness(pos, 0) >= BRIGHT_ENOUGH) continue;
++            level.setBlock(pos, WorldTreeMod.WISP_BLOCK.get().of(tree.species), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
++            lit.put(wood, pos);
++            return true;
++        }
++        return changed;
++    }
++
++    /** Open air next to the wood: two blocks out if possible, or null if it is buried in leaves. */
++    private static BlockPos beside(ServerLevel level, BlockPos wood) {
++        for (int distance = 2; distance >= 1; distance--) {
++            for (Direction side : Direction.Plane.HORIZONTAL) {
++                BlockPos pos = wood.relative(side, distance);
++                if (isOpen(level, pos)) return pos;
++            }
++            if (isOpen(level, wood.below(distance))) return wood.below(distance);
++        }
++        return isOpen(level, wood.above()) ? wood.above() : null;
++    }
++
++    private static boolean isOpen(ServerLevel level, BlockPos pos) {
++        return level.isLoaded(pos) && level.getBlockState(pos).isAir();
++    }
++
++    /** Pairs of wood and wisp. */
++    long[] save() {
++        return lit.entrySet().stream().flatMapToLong(e ->
++                LongStream.of(e.getKey().asLong(), e.getValue().asLong())).toArray();
++    }
++
++    void load(long[] pairs) {
++        for (int i = 0; i + 1 < pairs.length; i += 2) lit.put(BlockPos.of(pairs[i]), BlockPos.of(pairs[i + 1]));
++    }
++
++    Iterable<BlockPos> all() { return lit.values(); }
++}
+diff --git a/src/main/java/com/worldtree/CanopyLights.java b/src/main/java/com/worldtree/CanopyLights.java
+index 9db7079..6187215 100644
+--- a/src/main/java/com/worldtree/CanopyLights.java
++++ b/src/main/java/com/worldtree/CanopyLights.java
+@@ -122,7 +122,8 @@ final class CanopyLights {
+         return state.isAir() || state.is(WorldTreeMod.WISP_BLOCK.get());
+     }
+ 
+-    private static boolean isWisp(ServerLevel level, BlockPos pos) {
++    /** Unloaded chunks count as fine, so nothing is forgotten while they are away. */
++    static boolean isWisp(ServerLevel level, BlockPos pos) {
+         return !level.isLoaded(pos) || level.getBlockState(pos).is(WorldTreeMod.WISP_BLOCK.get());
+     }
+ 
+diff --git a/src/main/java/com/worldtree/TreeEvents.java b/src/main/java/com/worldtree/TreeEvents.java
+index 3cfc98c..e5cf3fa 100644
+--- a/src/main/java/com/worldtree/TreeEvents.java
++++ b/src/main/java/com/worldtree/TreeEvents.java
+@@ -27,7 +27,10 @@ public final class TreeEvents {
+         // A tree whose base has been chopped out stops being a tree.
+         if (check && data.trees.removeIf(t -> {
+             boolean felled = level.isLoaded(t.origin) && !level.getBlockState(t.origin).is(Palette.of(t.species).logs());
+-            if (felled) t.lights.all().forEach(data.fading::add);
++            if (felled) {
++                t.lights.all().forEach(data.fading::add);
++                t.barkLights.all().forEach(data.fading::add);
++            }
+             return felled;
+         })) {
+             data.setDirty();
+@@ -37,7 +40,7 @@ public final class TreeEvents {
+             if (check && tree.isFed() && level.isLoaded(tree.origin)) tree.countWater(level);
+             if (tree.tick(level)) data.setDirty();
+             tree.bloom(level);
+-            if (tree.lights.tick(level, tree)) data.setDirty();
++            if (tree.lights.tick(level, tree) | tree.barkLights.tick(level, tree)) data.setDirty();
+         }
+         if (level.getGameTime() % 20 == 0) TreeEffects.sync(level, data);
+     }
+diff --git a/src/main/java/com/worldtree/TreeShape.java b/src/main/java/com/worldtree/TreeShape.java
+index bd13b58..5aff9a0 100644
+--- a/src/main/java/com/worldtree/TreeShape.java
++++ b/src/main/java/com/worldtree/TreeShape.java
+@@ -2,6 +2,7 @@ package com.worldtree;
+ 
+ import java.util.ArrayList;
+ import java.util.Comparator;
++import java.util.HashMap;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -28,6 +29,48 @@ public final class TreeShape {
+         return added;
+     }
+ 
++    /**
++     * Pieces of bare trunk and branch, from the bottom up, picked so that no other bark at or above
++     * {@code lowest} is more than {@code gap} steps from one. Rebuilds the whole tree, so it is slow.
++     */
++    public static List<Voxel> perches(Species species, long seed, int tier, int lowest, int gap) {
++        Map<Pos, Kind> tree = new LinkedHashMap<>();
++        for (int t = 1; t <= tier; t++) grow(tree, species, seed, t);
++
++        List<Pos> bark = new ArrayList<>();
++        tree.forEach((p, kind) -> {
++            if (kind != Kind.LEAF && p.y >= lowest && !(isWood(tree, p.x + 1, p.y, p.z) && isWood(tree, p.x - 1, p.y, p.z)
++                    && isWood(tree, p.x, p.y, p.z + 1) && isWood(tree, p.x, p.y, p.z - 1))) bark.add(p);
++        });
++        bark.sort(Comparator.comparingInt(Pos::y).thenComparingInt(Pos::x).thenComparingInt(Pos::z));
++
++        List<Voxel> out = new ArrayList<>();
++        // Chosen perches by gap-sized cell, so only nearby ones have to be compared.
++        Map<Pos, List<Pos>> cells = new HashMap<>();
++        for (Pos p : bark) {
++            int cx = Math.floorDiv(p.x, gap), cy = Math.floorDiv(p.y, gap), cz = Math.floorDiv(p.z, gap);
++            if (isCovered(cells, p, cx, cy, cz, gap)) continue;
++            cells.computeIfAbsent(new Pos(cx, cy, cz), c -> new ArrayList<>()).add(p);
++            out.add(new Voxel(p.x, p.y, p.z, tree.get(p)));
++        }
++        return out;
++    }
++
++    private static boolean isWood(Map<Pos, Kind> tree, int x, int y, int z) {
++        Kind kind = tree.get(new Pos(x, y, z));
++        return kind != null && kind != Kind.LEAF;
++    }
++
++    private static boolean isCovered(Map<Pos, List<Pos>> cells, Pos p, int cx, int cy, int cz, int gap) {
++        for (int x = cx - 1; x <= cx + 1; x++)
++            for (int y = cy - 1; y <= cy + 1; y++)
++                for (int z = cz - 1; z <= cz + 1; z++)
++                    for (Pos o : cells.getOrDefault(new Pos(x, y, z), List.of())) {
++                        if (Math.abs(o.x - p.x) + Math.abs(o.y - p.y) + Math.abs(o.z - p.z) <= gap) return true;
++                    }
++        return false;
++    }
++
+     private static List<Voxel> grow(Map<Pos, Kind> tree, Species species, long seed, int tier) {
+         Random random = new Random(seed * 31 + tier);
+         Map<Pos, Kind> part = new LinkedHashMap<>();
+diff --git a/src/main/java/com/worldtree/WorldTree.java b/src/main/java/com/worldtree/WorldTree.java
+index dbf6ca7..8e217b4 100644
+--- a/src/main/java/com/worldtree/WorldTree.java
++++ b/src/main/java/com/worldtree/WorldTree.java
+@@ -28,6 +28,7 @@ public final class WorldTree {
+     long lastDayTime;
+     private int bloomAge = -1; // ticks since the last tier-up while flowers open, not saved
+     final CanopyLights lights = new CanopyLights();
++    final BarkLights barkLights = new BarkLights();
+     private List<TreeShape.Voxel> plan; // rebuilt from seed when needed
+ 
+     WorldTree(Species species, BlockPos origin, long seed, long dayTime) {
+@@ -203,6 +204,7 @@ public final class WorldTree {
+         tag.putLong("lastDayTime", lastDayTime);
+         tag.putLongArray("groundLights", lights.save(false));
+         tag.putLongArray("crownLights", lights.save(true));
++        tag.putLongArray("barkLights", barkLights.save());
+         return tag;
+     }
+ 
+@@ -218,6 +220,7 @@ public final class WorldTree {
+         // Trees saved before there were lights have none yet and get them as they tick.
+         tree.lights.load(tree.origin, tag.getLongArray("groundLights"), false);
+         tree.lights.load(tree.origin, tag.getLongArray("crownLights"), true);
++        tree.barkLights.load(tag.getLongArray("barkLights"));
+         return tree;
+     }
+ }

@@ -122,7 +122,8 @@ final class CanopyLights {
         return state.isAir() || state.is(WorldTreeMod.WISP_BLOCK.get());
     }
 
-    private static boolean isWisp(ServerLevel level, BlockPos pos) {
+    /** Unloaded chunks count as fine, so nothing is forgotten while they are away. */
+    static boolean isWisp(ServerLevel level, BlockPos pos) {
         return !level.isLoaded(pos) || level.getBlockState(pos).is(WorldTreeMod.WISP_BLOCK.get());
     }
 

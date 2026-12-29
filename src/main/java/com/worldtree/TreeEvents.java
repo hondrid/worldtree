@@ -27,7 +27,10 @@ public final class TreeEvents {
         // A tree whose base has been chopped out stops being a tree.
         if (check && data.trees.removeIf(t -> {
             boolean felled = level.isLoaded(t.origin) && !level.getBlockState(t.origin).is(Palette.of(t.species).logs());
-            if (felled) t.lights.all().forEach(data.fading::add);
+            if (felled) {
+                t.lights.all().forEach(data.fading::add);
+                t.barkLights.all().forEach(data.fading::add);
+            }
             return felled;
         })) {
             data.setDirty();
@@ -37,7 +40,7 @@ public final class TreeEvents {
             if (check && tree.isFed() && level.isLoaded(tree.origin)) tree.countWater(level);
             if (tree.tick(level)) data.setDirty();
             tree.bloom(level);
-            if (tree.lights.tick(level, tree)) data.setDirty();
+            if (tree.lights.tick(level, tree) | tree.barkLights.tick(level, tree)) data.setDirty();
         }
         if (level.getGameTime() % 20 == 0) TreeEffects.sync(level, data);
     }

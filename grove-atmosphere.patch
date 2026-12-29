@@ -1,0 +1,857 @@
+diff --git a/README.md b/README.md
+index 641a993..f6cef3a 100644
+--- a/README.md
++++ b/README.md
+@@ -30,6 +30,9 @@ Drawn on the client, except for the wisps and a few flowers that open on bare gr
+ - Sap veins on the trunk beat like a heart. They flare when fed, dim when thirsty, and shine while growing.
+ - Each kind has its own air, sap colour and tier-up flower. Edit them in `client/Mood.java` and `Palette.java`.
+ - Reaching a tier rings a bell and rolls a ring of light over the ground. The last tier also raises a beam.
++- From tier 2 the air around a tree takes on its colours: tinted sky and haze, a shining crown, wandering
++  spirit lights, glowing grass and mist; light shafts join at tier 3. It builds up with each tier.
++  Colours are in `client/Mood.java`, haze distances at the top of `client/Atmosphere.java`.
+ - Specks follow the vanilla Particles setting, and sounds follow the Ambient/Environment volume.
+ 
+ ## Known limits of this version
+diff --git a/gradle.properties b/gradle.properties
+index 4e594d7..142a9e6 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -32,7 +32,7 @@ mod_name=World Tree
+ # The license of the mod. Review your options at https://choosealicense.com/. All Rights Reserved is the default.
+ mod_license=All Rights Reserved
+ # The mod version. See https://semver.org/
+-mod_version=0.4.0
++mod_version=0.5.0
+ # The group ID for the mod. It is only important when publishing as an artifact to a Maven repository.
+ # This should match the base package used for the mod sources.
+ # See https://maven.apache.org/guides/mini/guide-naming-conventions.html
+diff --git a/src/main/java/com/worldtree/TreeShape.java b/src/main/java/com/worldtree/TreeShape.java
+index 5aff9a0..346774f 100644
+--- a/src/main/java/com/worldtree/TreeShape.java
++++ b/src/main/java/com/worldtree/TreeShape.java
+@@ -1,6 +1,7 @@
+ package com.worldtree;
+ 
+ import java.util.ArrayList;
++import java.util.Collections;
+ import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.LinkedHashMap;
+@@ -56,6 +57,20 @@ public final class TreeShape {
+         return out;
+     }
+ 
++    /** Up to {@code count} leaves with open air beside or above them, spread evenly. Slow, like perches. */
++    public static List<Voxel> outerLeaves(Species species, long seed, int tier, int count) {
++        Map<Pos, Kind> tree = new LinkedHashMap<>();
++        for (int t = 1; t <= tier; t++) grow(tree, species, seed, t);
++        List<Voxel> out = new ArrayList<>();
++        tree.forEach((p, kind) -> {
++            if (kind == Kind.LEAF && !(tree.containsKey(new Pos(p.x + 1, p.y, p.z)) && tree.containsKey(new Pos(p.x - 1, p.y, p.z))
++                    && tree.containsKey(new Pos(p.x, p.y, p.z + 1)) && tree.containsKey(new Pos(p.x, p.y, p.z - 1))
++                    && tree.containsKey(new Pos(p.x, p.y + 1, p.z)))) out.add(new Voxel(p.x, p.y, p.z, kind));
++        });
++        Collections.shuffle(out, new Random(seed));
++        return List.copyOf(out.subList(0, Math.min(count, out.size())));
++    }
++
+     private static boolean isWood(Map<Pos, Kind> tree, int x, int y, int z) {
+         Kind kind = tree.get(new Pos(x, y, z));
+         return kind != null && kind != Kind.LEAF;
+diff --git a/src/main/java/com/worldtree/client/Atmosphere.java b/src/main/java/com/worldtree/client/Atmosphere.java
+new file mode 100644
+index 0000000..ecb6dac
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/Atmosphere.java
+@@ -0,0 +1,95 @@
++package com.worldtree.client;
++
++import com.mojang.blaze3d.shaders.FogShape;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.renderer.FogRenderer;
++import net.minecraft.sounds.SoundEvents;
++import net.minecraft.sounds.SoundSource;
++import net.minecraft.util.Mth;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.effect.MobEffects;
++import net.minecraft.world.level.material.FogType;
++import net.neoforged.neoforge.client.event.ViewportEvent;
++
++/** The colour of the air around a tree: sky, distance haze, stronger the closer and older the tree is. */
++final class Atmosphere {
++    /** How far outside the crown the air starts to change. */
++    private static final double REACH = 170;
++    /** Haze swallows the view at this distance, so far hills turn into flat silhouettes. */
++    private static final float HAZE_END = 210;
++    /** The sky dome is 16 blocks up; the closer this is to that, the more of the sky takes the haze colour. */
++    private static final float SKY_END = 24;
++
++    private float strength;
++    private float day0 = 1, day1 = 1, day2 = 1, night0, night1, night2;
++
++    /** How deep in a tree's grove a spot is, from 0 to 1. */
++    static float presence(TreeGlow tree, double x, double z) {
++        int tier = tree.view.tier();
++        double outside = WorldTreeClient.flatDistance(tree.view.origin(), x, z) - tree.view.species().crownRadius(tier);
++        double reach = REACH * tier / 5.0;
++        float near = (float) Mth.clamp(1 - outside / reach, 0, 1);
++        return near * near * (3 - 2 * near) * Math.min(1, (tier - 1) * 0.3f);
++    }
++
++    void tick(Minecraft mc, ClientLevel level, List<TreeGlow> trees) {
++        TreeGlow nearest = null;
++        float target = 0;
++        for (TreeGlow tree : trees) {
++            float here = presence(tree, mc.player.getX(), mc.player.getZ());
++            if (here > target) {
++                target = here;
++                nearest = tree;
++            }
++        }
++        strength += (target - strength) * 0.03f;
++        if (nearest == null) return;
++
++        Mood mood = Mood.of(nearest.view.species());
++        // Slide between the colours of neighbouring trees; jump there when arriving from plain air.
++        float step = strength < 0.02f ? 1 : 0.03f;
++        day0 += ((mood.haze >> 16 & 255) / 255f - day0) * step;
++        day1 += ((mood.haze >> 8 & 255) / 255f - day1) * step;
++        day2 += ((mood.haze & 255) / 255f - day2) * step;
++        night0 += ((mood.dusk >> 16 & 255) / 255f - night0) * step;
++        night1 += ((mood.dusk >> 8 & 255) / 255f - night1) * step;
++        night2 += ((mood.dusk & 255) / 255f - night2) * step;
++
++        RandomSource random = level.random;
++        if (random.nextFloat() < 0.004f * target) {
++            level.playLocalSound(mc.player.getX() + random.nextInt(25) - 12, mc.player.getY() + 6, mc.player.getZ() + random.nextInt(25) - 12,
++                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.AMBIENT, 1.2f, 0.5f + random.nextFloat() * 0.4f, false);
++        }
++    }
++
++    void onFogColor(ViewportEvent.ComputeFogColor event) {
++        if (strength < 0.01f || !isClearAir(event)) return;
++        float night = WorldTreeClient.night(Minecraft.getInstance().level);
++        float s = strength * 0.92f;
++        event.setRed(Mth.lerp(s, event.getRed(), Mth.lerp(night, day0, night0)));
++        event.setGreen(Mth.lerp(s, event.getGreen(), Mth.lerp(night, day1, night1)));
++        event.setBlue(Mth.lerp(s, event.getBlue(), Mth.lerp(night, day2, night2)));
++    }
++
++    void onFog(ViewportEvent.RenderFog event) {
++        if (strength < 0.01f || event.getType() != FogType.NONE || !isClearAir(event)) return;
++        float far = event.getFarPlaneDistance();
++        float end = event.getMode() == FogRenderer.FogMode.FOG_SKY ? SKY_END : Math.min(far, HAZE_END);
++        event.setNearPlaneDistance(event.getNearPlaneDistance() * (1 - strength));
++        // Even steps in ratio, so the haze closes in smoothly from very far away.
++        event.setFarPlaneDistance((float) (far * Math.pow(end / far, strength)));
++        event.setFogShape(FogShape.SPHERE);
++        event.setCanceled(true); // NeoForge only applies the new distances when cancelled
++    }
++
++    /** Water, lava, blindness and darkness keep their own fog. */
++    private static boolean isClearAir(ViewportEvent event) {
++        var player = Minecraft.getInstance().player;
++        return event.getCamera().getFluidInCamera() == FogType.NONE && player != null
++                && !player.hasEffect(MobEffects.BLINDNESS) && !player.hasEffect(MobEffects.DARKNESS);
++    }
++
++    void clear() { strength = 0; }
++}
+diff --git a/src/main/java/com/worldtree/client/Glow.java b/src/main/java/com/worldtree/client/Glow.java
+index 4d3b3a6..4599704 100644
+--- a/src/main/java/com/worldtree/client/Glow.java
++++ b/src/main/java/com/worldtree/client/Glow.java
+@@ -12,20 +12,23 @@ import net.minecraft.world.phys.AABB;
+ import net.minecraft.world.phys.Vec3;
+ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+ import org.joml.Matrix4f;
++import org.joml.Vector3f;
+ 
+ /** Draws unlit coloured quads into one frame, relative to a block. They ignore world light, so they glow in the dark. */
+ final class Glow {
+     /** Gives access to the protected render states. */
+     private static final class Types extends RenderType {
+         /** Covers what is behind it, so it shows on pale bark too. */
+-        static final RenderType SOLID = create("worldtree_veins", TRANSLUCENT_TRANSPARENCY);
++        static final RenderType SOLID = create("worldtree_veins", RENDERTYPE_LIGHTNING_SHADER, TRANSLUCENT_TRANSPARENCY);
+         /** Adds light to what is behind it. */
+-        static final RenderType LIGHT = create("worldtree_light", LIGHTNING_TRANSPARENCY);
++        static final RenderType LIGHT = create("worldtree_light", RENDERTYPE_LIGHTNING_SHADER, LIGHTNING_TRANSPARENCY);
++        /** The same, but it shines through fog. */
++        static final RenderType AURA = create("worldtree_aura", POSITION_COLOR_SHADER, LIGHTNING_TRANSPARENCY);
+ 
+-        private static RenderType create(String name, TransparencyStateShard blending) {
++        private static RenderType create(String name, ShaderStateShard shader, TransparencyStateShard blending) {
+             return create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1 << 16, false, false,
+                     CompositeState.builder()
+-                            .setShaderState(RENDERTYPE_LIGHTNING_SHADER)
++                            .setShaderState(shader)
+                             .setTransparencyState(blending)
+                             .setCullState(NO_CULL)
+                             .setWriteMaskState(COLOR_WRITE)
+@@ -43,10 +46,16 @@ final class Glow {
+     private final MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+     private VertexConsumer out;
+     private Matrix4f pose;
++    /** Camera position relative to the current block. */
++    private Vec3 eye = Vec3.ZERO;
++    private final Vector3f left, up, look;
+ 
+     Glow(RenderLevelStageEvent event) {
+         this.event = event;
+         this.camera = event.getCamera().getPosition();
++        this.left = event.getCamera().getLeftVector();
++        this.up = event.getCamera().getUpVector();
++        this.look = event.getCamera().getLookVector();
+         this.partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+     }
+ 
+@@ -54,6 +63,7 @@ final class Glow {
+ 
+     void veins(BlockPos origin) { begin(origin, Types.SOLID); }
+     void light(BlockPos origin) { begin(origin, Types.LIGHT); }
++    void aura(BlockPos origin) { begin(origin, Types.AURA); }
+ 
+     private void begin(BlockPos origin, RenderType type) {
+         PoseStack stack = event.getPoseStack();
+@@ -61,6 +71,7 @@ final class Glow {
+         stack.translate(origin.getX() - camera.x, origin.getY() - camera.y, origin.getZ() - camera.z);
+         pose = new Matrix4f(stack.last().pose());
+         stack.popPose();
++        eye = camera.subtract(origin.getX(), origin.getY(), origin.getZ());
+         out = buffers.getBuffer(type);
+     }
+ 
+@@ -77,6 +88,104 @@ final class Glow {
+         wall(x0, z0, x1, z1, y0, y1, 0, 0, low, lowAlpha, high, highAlpha);
+     }
+ 
++    /** A soft ball of light that faces the camera: bright in the middle, nothing at the edge. */
++    void orb(double x, double y, double z, double radius, int color, float alpha) {
++        orb(x, y, z, radius, 1, color, alpha, 20);
++    }
++
++    /** With {@code squash} below 1 it is a low, wide puff. */
++    void orb(double x, double y, double z, double radius, double squash, int color, float alpha, int sides) {
++        if (alpha < 0.004f || isBehind(x, y, z, radius)) return;
++        for (int i = 0; i < sides; i++) {
++            double a = i * Math.PI * 2 / sides, b = (i + 1) * Math.PI * 2 / sides;
++            // Two bands give a tight core and a long, faint tail.
++            puff(x, y, z, 0, squash, a, color, alpha);
++            puff(x, y, z, radius * 0.35, squash, a, color, alpha * 0.4f);
++            puff(x, y, z, radius * 0.35, squash, b, color, alpha * 0.4f);
++            puff(x, y, z, 0, squash, b, color, alpha);
++            puff(x, y, z, radius * 0.35, squash, a, color, alpha * 0.4f);
++            puff(x, y, z, radius, squash, a, color, 0);
++            puff(x, y, z, radius, squash, b, color, 0);
++            puff(x, y, z, radius * 0.35, squash, b, color, alpha * 0.4f);
++        }
++    }
++
++    /** A small four-pointed star that faces the camera. */
++    void spark(double x, double y, double z, double radius, int color, float alpha) {
++        if (isBehind(x, y, z, radius)) return;
++        for (int i = 0; i < 4; i++) {
++            double a = i * Math.PI / 2;
++            facing(x, y, z, 0, a, color, alpha);
++            facing(x, y, z, radius * 0.3, a - Math.PI / 4, color, alpha * 0.5f);
++            facing(x, y, z, radius, a, color, 0);
++            facing(x, y, z, radius * 0.3, a + Math.PI / 4, color, alpha * 0.5f);
++        }
++    }
++
++    private void facing(double x, double y, double z, double radius, double angle, int color, float alpha) {
++        puff(x, y, z, radius, 1, angle, color, alpha);
++    }
++
++    private void puff(double x, double y, double z, double radius, double squash, double angle, int color, float alpha) {
++        double a = Math.cos(angle) * radius, b = Math.sin(angle) * radius * squash;
++        vertex(x + left.x * a + up.x * b, y + left.y * a + up.y * b, z + left.z * a + up.z * b, color, alpha);
++    }
++
++    /** A beam between two points with soft sides, turned towards the camera. */
++    void shaft(double x0, double y0, double z0, double x1, double y1, double z1, double half, int color, float alpha) {
++        Vec3 top = new Vec3(x0, y0, z0), along = new Vec3(x1 - x0, y1 - y0, z1 - z0);
++        Vec3 toEye = eye.subtract(top);
++        Vec3 side = along.cross(toEye);
++        double gap = side.length() / along.length();
++        if (gap < 0.01) return;
++        // Standing inside a beam should not white out the screen.
++        alpha *= (float) Math.min(1, gap / (half * 3));
++        side = side.normalize().scale(half);
++        for (int s = -1; s <= 1; s += 2) {
++            double sx = side.x * s, sy = side.y * s, sz = side.z * s;
++            // Fades in below the leaves, and out again near the ground.
++            double mx = x0 + along.x * 0.35, my = y0 + along.y * 0.35, mz = z0 + along.z * 0.35;
++            vertex(x0, y0, z0, color, 0);
++            vertex(x0 + sx, y0 + sy, z0 + sz, color, 0);
++            vertex(mx + sx, my + sy, mz + sz, color, 0);
++            vertex(mx, my, mz, color, alpha);
++            vertex(mx, my, mz, color, alpha);
++            vertex(mx + sx, my + sy, mz + sz, color, 0);
++            vertex(x1 + sx, y1 + sy, z1 + sz, color, 0);
++            vertex(x1, y1, z1, color, alpha * 0.25f);
++        }
++    }
++
++    /** A blade of grass that leans by {@code lean} at its tip. */
++    void blade(double x, double y, double z, double angle, double half, double tall, double lean,
++               int low, float lowAlpha, int high, float highAlpha) {
++        double dx = Math.cos(angle) * half, dz = Math.sin(angle) * half;
++        vertex(x - dx, y, z - dz, low, lowAlpha);
++        vertex(x + dx, y, z + dz, low, lowAlpha);
++        vertex(x + dx * 0.3 + lean, y + tall, z + dz * 0.3, high, highAlpha);
++        vertex(x - dx * 0.3 + lean, y + tall, z - dz * 0.3, high, highAlpha);
++    }
++
++    /** Behind the camera, so not worth drawing. */
++    boolean isBehind(double x, double y, double z, double radius) {
++        return (x - eye.x) * look.x + (y - eye.y) * look.y + (z - eye.z) * look.z < -radius;
++    }
++
++    /** A spot moved towards the camera, so that it is not hidden inside the block it belongs to. */
++    Vec3 towardsEye(double x, double y, double z, double distance) {
++        Vec3 spot = new Vec3(x, y, z);
++        return spot.add(eye.subtract(spot).normalize().scale(distance));
++    }
++
++    static int mix(int a, int b, float amount) {
++        int out = 0;
++        for (int shift = 0; shift <= 16; shift += 8) {
++            int from = a >> shift & 255, to = b >> shift & 255;
++            out |= Math.round(from + (to - from) * amount) << shift;
++        }
++        return out;
++    }
++
+     private void vertex(double x, double y, double z, int rgb, float alpha) {
+         out.addVertex(pose, (float) x, (float) y, (float) z)
+                 .setColor(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, (int) (Math.clamp(alpha, 0f, 1f) * 255));
+@@ -85,5 +194,6 @@ final class Glow {
+     void finish() {
+         buffers.endBatch(Types.SOLID);
+         buffers.endBatch(Types.LIGHT);
++        buffers.endBatch(Types.AURA);
+     }
+ }
+diff --git a/src/main/java/com/worldtree/client/GlowGrass.java b/src/main/java/com/worldtree/client/GlowGrass.java
+new file mode 100644
+index 0000000..fbc717d
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/GlowGrass.java
+@@ -0,0 +1,128 @@
++package com.worldtree.client;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.core.BlockPos;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.util.Mth;
++import net.minecraft.world.level.block.state.BlockState;
++
++/**
++ * Blades of light among the grass near the player, and mist between them. They are only drawn, never placed. The tree's
++ * heartbeat rolls out through them from the trunk.
++ */
++final class GlowGrass {
++    /** Tiles of ground kept around the player, and blocks per tile. */
++    private static final int SIDE = 9, TILE = 8;
++
++    /** One tuft: position, tree, random number and how strongly it glows. */
++    private record Tuft(int x, int y, int z, TreeGlow tree, int hash, float glow) {}
++
++    @SuppressWarnings("unchecked")
++    private final List<Tuft>[] tiles = new List[SIDE * SIDE];
++    /** Where a bank of mist lies in each tile, if anywhere. */
++    private final Tuft[] mist = new Tuft[SIDE * SIDE];
++    private int next;
++
++    GlowGrass() { clear(); }
++
++    void clear() {
++        Arrays.fill(tiles, List.of());
++        Arrays.fill(mist, null);
++    }
++
++    /** Looks at one tile again each tick. */
++    void tick(ClientLevel level, BlockPos player, List<TreeGlow> trees) {
++        for (int n = 0; n < 2; n++) {
++            next = (next + 1) % tiles.length;
++            // Tiles have fixed places in the world and wrap around in the array as the player moves.
++            int cx = Math.floorDiv(player.getX(), TILE) - SIDE / 2, cz = Math.floorDiv(player.getZ(), TILE) - SIDE / 2;
++            int tx = cx + Math.floorMod(next % SIDE - cx, SIDE), tz = cz + Math.floorMod(next / SIDE - cz, SIDE);
++            tiles[next] = look(level, tx * TILE, player.getY(), tz * TILE, trees);
++            mist[next] = tiles[next].isEmpty() ? null : tiles[next].get(tiles[next].size() / 2);
++        }
++    }
++
++    private static List<Tuft> look(ClientLevel level, int x0, int y, int z0, List<TreeGlow> trees) {
++        TreeGlow nearest = null;
++        float best = 0;
++        for (TreeGlow tree : trees) {
++            float here = Atmosphere.presence(tree, x0 + TILE / 2.0, z0 + TILE / 2.0);
++            if (here > best) {
++                best = here;
++                nearest = tree;
++            }
++        }
++        if (nearest == null || best < 0.05f) return List.of();
++        List<Tuft> out = new ArrayList<>();
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        for (int x = x0; x < x0 + TILE; x++)
++            for (int z = z0; z < z0 + TILE; z++) {
++                int hash = (int) (Mth.getSeed(x, 0, z) >>> 16);
++                if ((hash & 255) > 150 * best) continue;
++                int ground = ground(level, x, y, z);
++                if (ground == Integer.MIN_VALUE || !level.getBlockState(pos.set(x, ground - 1, z)).is(BlockTags.DIRT)) continue;
++                out.add(new Tuft(x, ground, z, nearest, hash >>> 8, best));
++            }
++        return out;
++    }
++
++    /** The first open height above solid ground near y, or MIN_VALUE. */
++    static int ground(ClientLevel level, int x, int y, int z) {
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, y + 8, z);
++        boolean open = false;
++        for (int i = 0; i < 24; i++) {
++            BlockState state = level.getBlockState(pos);
++            boolean solid = state.blocksMotion() || !state.getFluidState().isEmpty();
++            if (solid && open) return pos.getY() + 1;
++            open = !solid;
++            pos.move(0, -1, 0);
++        }
++        return Integer.MIN_VALUE;
++    }
++
++    void render(Glow glow, float time, float night) {
++        double reach = (SIDE / 2) * TILE;
++        BlockPos base = BlockPos.containing(glow.camera);
++        glow.light(base);
++        for (Tuft m : mist) {
++            if (m == null) continue;
++            Mood mood = Mood.of(m.tree.view.species());
++            for (int i = 0; i < 2; i++) {
++                double phase = time * 0.004 + (m.hash & 255) + i * 2.5;
++                double x = m.x + 5 * Math.sin(phase), z = m.z + 5 * Math.cos(phase * 0.8);
++                double away = Math.hypot(x - glow.camera.x, z - glow.camera.z);
++                // Thins out close to the eye, so that it never covers the view.
++                float alpha = (float) (Mth.clamp((away - 3) / 8, 0, 1) * Mth.clamp((reach - away) / 10, 0, 1));
++                glow.orb(x - base.getX(), m.y - base.getY() + 1.2 + i * 0.6, z - base.getZ(), 7 + (m.hash >> 8 & 3), 0.3,
++                        Glow.mix(mood.sap, mood.haze, 0.6f), alpha * m.glow * (0.15f + 0.1f * night), 12);
++            }
++        }
++        for (List<Tuft> tile : tiles) {
++            for (Tuft t : tile) {
++                double dx = t.x + 0.5 - glow.camera.x, dz = t.z + 0.5 - glow.camera.z;
++                double away = Math.sqrt(dx * dx + dz * dz);
++                if (away > reach || glow.isBehind(t.x - base.getX(), t.y - base.getY(), t.z - base.getZ(), 2)) continue;
++                Mood mood = Mood.of(t.tree.view.species());
++                double fromTree = WorldTreeClient.flatDistance(t.tree.view.origin(), t.x + 0.5, t.z + 0.5);
++                float pulse = TreeGlow.pulse(time, (float) fromTree);
++                float alpha = (float) Math.min(1, (reach - away) / 8) * t.glow * (0.25f + 0.35f * night + 0.6f * pulse);
++                int tip = Glow.mix(mood.sap, 0xFFFFFF, 0.25f + 0.5f * pulse);
++                int blades = 2 + (t.hash & 3);
++                for (int b = 0; b < blades; b++) {
++                    int h = t.hash * (31 + b * 58) >>> 3;
++                    double x = t.x - base.getX() + (h & 15) / 16.0, z = t.z - base.getZ() + (h >> 4 & 15) / 16.0;
++                    double tall = 0.35 + (h >> 8 & 15) / 22.0;
++                    double angle = (h >> 12 & 15) * 0.4;
++                    double sway = 0.12 * Math.sin(time * 0.05 + t.x * 0.35 + t.z * 0.2 + b);
++                    glow.blade(x, t.y - base.getY(), z, angle, 0.06, tall, sway + 0.1, mood.sap, alpha * 0.15f, tip, alpha);
++                    if (b == 0 && (t.hash & 60) == 0) {
++                        glow.orb(x + sway + 0.1, t.y - base.getY() + tall, z, 0.22, tip, alpha);
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/src/main/java/com/worldtree/client/GlowParticle.java b/src/main/java/com/worldtree/client/GlowParticle.java
+index 61a841d..90a2d86 100644
+--- a/src/main/java/com/worldtree/client/GlowParticle.java
++++ b/src/main/java/com/worldtree/client/GlowParticle.java
+@@ -8,7 +8,7 @@ import net.minecraft.client.particle.TextureSheetParticle;
+ /** A drifting speck that fades in and out. */
+ final class GlowParticle extends TextureSheetParticle {
+     private float strength = 1, blink, sway;
+-    private boolean glowing = true, landing;
++    private boolean landing;
+     private final float phase = random.nextFloat() * 6.28f;
+ 
+     GlowParticle(ClientLevel level, double x, double y, double z, SpriteSet sprites) {
+@@ -36,7 +36,6 @@ final class GlowParticle extends TextureSheetParticle {
+     GlowParticle size(float size) { quadSize = size; return this; }
+     GlowParticle strength(float strength) { this.strength = strength; return this; }
+     GlowParticle sway(float sway) { this.sway = sway; return this; }
+-    GlowParticle glowing(boolean glowing) { this.glowing = glowing; return this; }
+     /** Blinks like a firefly; the number is how fast. */
+     GlowParticle blink(float blink) { this.blink = blink; return this; }
+ 
+@@ -69,7 +68,7 @@ final class GlowParticle extends TextureSheetParticle {
+ 
+     @Override
+     protected int getLightColor(float partialTick) {
+-        return glowing ? 0xF000F0 : super.getLightColor(partialTick);
++        return 0xF000F0; // full brightness
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/worldtree/client/Grandeur.java b/src/main/java/com/worldtree/client/Grandeur.java
+new file mode 100644
+index 0000000..bcfd0bf
+--- /dev/null
++++ b/src/main/java/com/worldtree/client/Grandeur.java
+@@ -0,0 +1,122 @@
++package com.worldtree.client;
++
++import com.worldtree.Species;
++import com.worldtree.TreeEffects;
++import com.worldtree.TreeShape;
++import java.util.List;
++import java.util.concurrent.CompletableFuture;
++import net.minecraft.Util;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.core.BlockPos;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.util.Mth;
++import net.minecraft.world.phys.Vec3;
++
++/** What makes one tree tower over the land: a shining crown, shafts of light below it, and spirit lights. */
++final class Grandeur {
++    private final TreeEffects.View view;
++    private final int height;
++    private final double crown;
++    /** Leaves on the outside of the crown that sparkle. Finding them is slow, so it happens off the main thread. */
++    private final CompletableFuture<List<TreeShape.Voxel>> leaves;
++    /** Which of them have been seen in the world, so that missing or cut leaves do not shine. */
++    private boolean[] present = new boolean[0];
++    private int next;
++
++    Grandeur(TreeEffects.View view) {
++        this.view = view;
++        height = view.species().height(view.tier());
++        crown = view.species().crownRadius(view.tier());
++        leaves = view.tier() < 2 ? CompletableFuture.completedFuture(List.of()) : CompletableFuture.supplyAsync(
++                () -> TreeShape.outerLeaves(view.species(), view.seed(), view.tier(), view.tier() * 160), Util.backgroundExecutor());
++    }
++
++    int tier() { return view.tier(); }
++
++    private List<TreeShape.Voxel> sparkles() {
++        return leaves.isDone() && !leaves.isCompletedExceptionally() ? leaves.join() : List.of();
++    }
++
++    /** Checks a few leaves against the world. */
++    void tick(ClientLevel level) {
++        List<TreeShape.Voxel> all = sparkles();
++        if (all.isEmpty()) return;
++        if (present.length != all.size()) present = new boolean[all.size()];
++        for (int i = 0; i < 16; i++) {
++            next = (next + 1) % all.size();
++            TreeShape.Voxel v = all.get(next);
++            BlockPos pos = view.origin().offset(v.x(), v.y(), v.z());
++            if (level.isLoaded(pos)) present[next] = level.getBlockState(pos).is(BlockTags.LEAVES);
++        }
++    }
++
++    void render(Glow glow, ClientLevel level, float time, float night, float fade) {
++        if (view.tier() < 2) return;
++        Mood mood = Mood.of(view.species());
++        float grown = view.tier() / 5f;
++        glow.aura(view.origin());
++        double middle = height * (view.species() == Species.SPRUCE ? 0.5 : 0.72);
++        double away = Math.sqrt(glow.camera.distanceToSqr(Vec3.atCenterOf(view.origin()).add(0, middle, 0)));
++
++        // Seen from outside, light spills around the edge of the crown.
++        float outside = (float) Mth.clamp(away / crown - 1.1, 0, 1);
++        glow.orb(0.5, middle, 0.5, crown * 2.1, mood.sap, fade * outside * grown * (0.12f + 0.26f * night));
++
++        List<TreeShape.Voxel> all = sparkles();
++        double size = Math.max(0.35, away * 0.007);
++        // One leaf in eight carries a soft patch of light, and the patches together make the crown shine.
++        double patch = Math.max(2, crown * 0.3);
++        int pale = Glow.mix(mood.sap, 0xFFFFFF, 0.5f);
++        for (int i = 0; i < all.size(); i++) {
++            if (i >= present.length || !present[i]) continue;
++            TreeShape.Voxel v = all.get(i);
++            if (i % 8 == 0) {
++                Vec3 at = glow.towardsEye(v.x() + 0.5, v.y() + 0.5, v.z() + 0.5, patch * 0.5);
++                float breath = 0.75f + 0.25f * (float) Math.sin(time * 0.02 + i);
++                glow.orb(at.x, at.y, at.z, patch, 1, mood.sap, fade * breath * outside * (0.13f + 0.3f * night), 8);
++            }
++            float twinkle = (float) Math.sin(time * (0.02 + (i % 7) * 0.006) + i * 2.4);
++            if (twinkle < 0.1f) continue;
++            Vec3 at = glow.towardsEye(v.x() + 0.5, v.y() + 0.5, v.z() + 0.5, 1.2);
++            glow.spark(at.x, at.y, at.z, size * (0.6 + twinkle), pale, fade * twinkle * (0.35f + 0.55f * night));
++        }
++        if (view.tier() >= 3) drawShafts(glow, level, mood, time, night, fade * grown);
++        drawSpirits(glow, mood, time, fade * (0.45f + 0.55f * night));
++    }
++
++    /** Sun or moon light falling through gaps in the crown, all leaning the same way. */
++    private void drawShafts(Glow glow, ClientLevel level, Mood mood, float time, float night, float strength) {
++        double lean = Mth.clamp(Math.sin(level.getSunAngle(glow.partialTick)), -0.6, 0.6) * (night > 0.5f ? 0.4 : -0.6);
++        int color = Glow.mix(mood.haze, 0xFFF6E0, 0.4f * (1 - night));
++        double top = height * (view.species() == Species.SPRUCE ? 0.3 : 0.62);
++        int count = view.tier() * 6;
++        for (int i = 0; i < count; i++) {
++            double angle = i * 2.39996 + (view.seed() & 63);
++            double reach = crown * (0.25 + 0.75 * Math.sqrt((i + 0.5) / count));
++            double x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
++            float shimmer = 0.55f + 0.45f * (float) Math.sin(time * 0.011 + i * 1.7);
++            glow.shaft(x + lean * top, top, z + 0.25 * top, x, -6, z, 1.2 + i % 4, color,
++                    strength * shimmer * (0.13f + 0.05f * night));
++        }
++    }
++
++    /** Lights that wander through the grove, each with a fading tail. */
++    private void drawSpirits(Glow glow, Mood mood, float time, float strength) {
++        int count = view.tier() * 4;
++        double trunk = view.species().trunkRadius(view.tier()) * 2;
++        for (int i = 0; i < count; i++) {
++            int color = Glow.mix(mood.sap, 0xFFFFFF, i % 3 * 0.3f);
++            for (int tail = 11; tail >= 0; tail--) {
++                double t = (time - tail * 3) * (i % 2 == 0 ? 1 : -1) * 0.004 + i * 40;
++                double angle = t * (0.6 + i % 5 * 0.12) + i * 2.39996;
++                double reach = trunk + 3 + crown * 0.95 * (0.5 + 0.5 * Math.sin(t * 0.9 + i));
++                double y = 2.5 + height * 0.2 * (i % 4) / 3.0 + 2.5 * Math.sin(t * 2.3 + i * 1.3);
++                float left = 1 - tail / 12f;
++                glow.spark(0.5 + Math.cos(angle) * reach, y, 0.5 + Math.sin(angle) * reach, 0.12 + 0.25 * left, color, strength * left * left);
++                if (tail == 0) {
++                    glow.orb(0.5 + Math.cos(angle) * reach, y, 0.5 + Math.sin(angle) * reach, 1.6, color, strength * 0.45f);
++                }
++            }
++        }
++    }
++}
+diff --git a/src/main/java/com/worldtree/client/Mood.java b/src/main/java/com/worldtree/client/Mood.java
+index 154502f..8880f1a 100644
+--- a/src/main/java/com/worldtree/client/Mood.java
++++ b/src/main/java/com/worldtree/client/Mood.java
+@@ -14,7 +14,7 @@ import net.minecraft.util.RandomSource;
+ 
+ /** The air around each species: its sap colour and the specks that drift under its crown. */
+ enum Mood {
+-    DARK_OAK(0xB48CFF) {
++    DARK_OAK(0xB48CFF, 0xA794D6, 0x46326E) {
+         @Override
+         void drift(Air air) {
+             if (air.chance(0.5f)) {
+@@ -28,7 +28,7 @@ enum Mood {
+             }
+         }
+     },
+-    OAK(0xFFC83D) {
++    OAK(0xFFC83D, 0xF0D29A, 0x5A4426) {
+         @Override
+         void drift(Air air) {
+             if (air.chance(0.5f * (1 - air.night))) {
+@@ -39,7 +39,7 @@ enum Mood {
+             }
+         }
+     },
+-    BIRCH(0x4FC3F7) {
++    BIRCH(0x4FC3F7, 0xBFD9EE, 0x2F4568) {
+         @Override
+         void drift(Air air) {
+             // Dim by day, brightest under a full moon.
+@@ -50,7 +50,7 @@ enum Mood {
+             }
+         }
+     },
+-    SPRUCE(0x6FF0E0) {
++    SPRUCE(0x6FF0E0, 0xA9DDD6, 0x1F4A55) {
+         @Override
+         void drift(Air air) {
+             if (air.chance(0.8f)) {
+@@ -58,7 +58,7 @@ enum Mood {
+             }
+         }
+     },
+-    JUNGLE(0x7CFF5B) {
++    JUNGLE(0x7CFF5B, 0xB4DDA0, 0x1F4A35) {
+         @Override
+         void drift(Air air) {
+             if (air.chance(0.7f)) {
+@@ -67,7 +67,7 @@ enum Mood {
+             }
+         }
+     },
+-    CHERRY(0xFF7AC8) {
++    CHERRY(0xFF7AC8, 0xF2BBD6, 0x5A2F55) {
+         @Override
+         void drift(Air air) {
+             // The wind rises and falls, with a storm about every forty seconds.
+@@ -78,16 +78,21 @@ enum Mood {
+                 if (!air.chance(0.25f + (float) gust * 0.6f)) continue;
+                 double speed = 0.02 + 0.22 * gust;
+                 air.add(WorldTreeClient.petals, Math.cos(heading) * speed, -0.02, Math.sin(heading) * speed)
+-                        .color(0xFFFFFF).size(0.09f).sway(0.002f).lasting(160).falling(0.02f).glowing(air.night > 0.3f);
++                        .color(0xFFFFFF).size(0.09f).sway(0.002f).lasting(160).falling(0.02f);
+             }
+         }
+     };
+ 
+     private static final int REACH = 18;
+ 
+-    final int sap;
++    /** Colour of the sap, and of the air by day and by night. */
++    final int sap, haze, dusk;
+ 
+-    Mood(int sap) { this.sap = sap; }
++    Mood(int sap, int haze, int dusk) {
++        this.sap = sap;
++        this.haze = haze;
++        this.dusk = dusk;
++    }
+ 
+     abstract void drift(Air air);
+ 
+@@ -105,11 +110,7 @@ enum Mood {
+         if (distance > edge + REACH || above < -16 || above > species.height(tier) + REACH) return;
+ 
+         // Follow the player's particle setting, and let the mood deepen with each tier.
+-        float amount = switch (mc.options.particles().get()) {
+-            case ALL -> 1f;
+-            case DECREASED -> 0.5f;
+-            case MINIMAL -> 0.1f;
+-        } * (0.4f + 0.2f * tier);
++        float amount = particleAmount(mc) * (0.4f + 0.2f * tier);
+         Air air = new Air(mc, level, origin, edge, amount);
+         for (int i = 0; i < 2; i++) drift(air);
+         if (tree.view.vigor() == Vigor.GROWING) climb(mc, level, tree, amount);
+@@ -120,6 +121,14 @@ enum Mood {
+         }
+     }
+ 
++    static float particleAmount(Minecraft mc) {
++        return switch (mc.options.particles().get()) {
++            case ALL -> 1f;
++            case DECREASED -> 0.5f;
++            case MINIMAL -> 0.1f;
++        };
++    }
++
+     /** Lights that rise along the bark while a tier is growing. */
+     private void climb(Minecraft mc, ClientLevel level, TreeGlow tree, float amount) {
+         RandomSource random = level.random;
+diff --git a/src/main/java/com/worldtree/client/TreeGlow.java b/src/main/java/com/worldtree/client/TreeGlow.java
+index d245f3c..d86f2f9 100644
+--- a/src/main/java/com/worldtree/client/TreeGlow.java
++++ b/src/main/java/com/worldtree/client/TreeGlow.java
+@@ -14,7 +14,7 @@ import net.minecraft.world.phys.AABB;
+ 
+ /** The glowing parts fixed to one tree: sap veins, jungle glow vines and the spruce aurora. */
+ final class TreeGlow {
+-    private static final double VIEW_DISTANCE = 192;
++    private static final double VIEW_DISTANCE = 320;
+     /** Ticks per heartbeat, and blocks between two beats on the trunk. */
+     static final int BEAT = 80;
+     private static final float BEAT_LENGTH = 28;
+@@ -29,6 +29,7 @@ final class TreeGlow {
+     private Hanger[] hangers;
+     private int nextHanger;
+     private float vigor, flash;
++    private Grandeur grandeur;
+ 
+     TreeGlow(TreeEffects.View view) {
+         this.view = view;
+@@ -54,6 +55,7 @@ final class TreeGlow {
+         nextLevel = 0;
+         hangers = new Hanger[view.species() == Species.JUNGLE && view.tier() > 1 ? view.tier() * 12 : 0];
+         nextHanger = 0;
++        if (grandeur == null || grandeur.tier() != view.tier()) grandeur = new Grandeur(view);
+     }
+ 
+     void tick(ClientLevel level) {
+@@ -68,6 +70,7 @@ final class TreeGlow {
+ 
+         // Re-reads a little of the tree each tick, so growth and chopping show up without a hitch.
+         if (!level.isLoaded(view.origin())) return;
++        grandeur.tick(level);
+         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+         var logs = Palette.of(view.species()).logs();
+         for (int i = 0; i < LEVELS_PER_TICK; i++) {
+@@ -109,6 +112,8 @@ final class TreeGlow {
+         Species species = view.species();
+         int height = species.height(shapeTier());
+ 
++        grandeur.render(glow, level, time, night, fade * (0.6f + 0.4f * vigor));
++
+         double trunk = species.trunkRadius(shapeTier()) * 2.5 + 2;
+         if (glow.sees(new AABB(origin).inflate(trunk, 0, trunk).expandTowards(0, height, 0))) {
+             glow.veins(origin);
+@@ -139,11 +144,15 @@ final class TreeGlow {
+ 
+     /** A steady glow plus a double beat, lub-dub, that travels up from the roots. */
+     private float veinStrength(float y, float time) {
+-        float beat = time / BEAT - y / BEAT_LENGTH;
++        return vigor * (0.35f + 0.6f * pulse(time, y)) + 0.5f * flash;
++    }
++
++    /** The heartbeat as felt at a distance from the roots, along the trunk or over the ground. */
++    static float pulse(float time, float distance) {
++        float beat = time / BEAT - distance / BEAT_LENGTH;
+         beat -= (float) Math.floor(beat);
+         float lub = (beat - 0.3f) / 0.07f, dub = (beat - 0.52f) / 0.07f;
+-        float pulse = (float) (Math.exp(-lub * lub) + 0.6 * Math.exp(-dub * dub));
+-        return vigor * (0.35f + 0.6f * pulse) + 0.5f * flash;
++        return (float) (Math.exp(-lub * lub) + 0.6 * Math.exp(-dub * dub));
+     }
+ 
+     private void drawHangers(Glow glow, float time, float strength) {
+diff --git a/src/main/java/com/worldtree/client/WorldTreeClient.java b/src/main/java/com/worldtree/client/WorldTreeClient.java
+index e2aa1e9..538a05e 100644
+--- a/src/main/java/com/worldtree/client/WorldTreeClient.java
++++ b/src/main/java/com/worldtree/client/WorldTreeClient.java
+@@ -26,6 +26,8 @@ public final class WorldTreeClient {
+ 
+     private final List<TreeGlow> trees = new ArrayList<>();
+     private final List<LightRing> rings = new ArrayList<>();
++    private final Atmosphere atmosphere = new Atmosphere();
++    private final GlowGrass grass = new GlowGrass();
+     private TreeEffects.Trees shown;
+ 
+     public WorldTreeClient(IEventBus modBus) {
+@@ -33,6 +35,8 @@ public final class WorldTreeClient {
+         NeoForge.EVENT_BUS.addListener(this::onTick);
+         NeoForge.EVENT_BUS.addListener(this::onRender);
+         NeoForge.EVENT_BUS.addListener(this::onLogout);
++        NeoForge.EVENT_BUS.addListener(atmosphere::onFogColor);
++        NeoForge.EVENT_BUS.addListener(atmosphere::onFog);
+     }
+ 
+     private void registerParticles(RegisterParticleProvidersEvent event) {
+@@ -69,7 +73,10 @@ public final class WorldTreeClient {
+             rings.add(ring);
+         }
+         rings.removeIf(LightRing::tick);
+-        if (shown == null || shown.dimension() != level.dimension()) return;
++        boolean here = shown != null && shown.dimension() == level.dimension();
++        atmosphere.tick(mc, level, here ? trees : List.of());
++        grass.tick(level, mc.player.blockPosition(), here ? trees : List.of());
++        if (!here) return;
+         for (TreeGlow tree : trees) {
+             tree.tick(level);
+             Mood.of(tree.view.species()).tick(mc, level, tree);
+@@ -99,6 +106,7 @@ public final class WorldTreeClient {
+         Glow glow = new Glow(event);
+         if (shown != null && shown.dimension() == level.dimension()) {
+             for (TreeGlow tree : trees) tree.render(glow, level);
++            grass.render(glow, level.getGameTime() % (TreeGlow.BEAT * 1000L) + glow.partialTick, night(level));
+         }
+         for (LightRing ring : rings) ring.render(glow, level);
+         glow.finish();
+@@ -107,6 +115,8 @@ public final class WorldTreeClient {
+     private void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+         trees.clear();
+         rings.clear();
++        atmosphere.clear();
++        grass.clear();
+         shown = null;
+         TreeEffects.received = null;
+         TreeEffects.receivedTierUps.clear();
