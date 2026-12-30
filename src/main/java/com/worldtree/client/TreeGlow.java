@@ -14,7 +14,7 @@ import net.minecraft.world.phys.AABB;
 
 /** The glowing parts fixed to one tree: sap veins, jungle glow vines and the spruce aurora. */
 final class TreeGlow {
-    private static final double VIEW_DISTANCE = 192;
+    private static final double VIEW_DISTANCE = 320;
     /** Ticks per heartbeat, and blocks between two beats on the trunk. */
     static final int BEAT = 80;
     private static final float BEAT_LENGTH = 28;
@@ -29,6 +29,7 @@ final class TreeGlow {
     private Hanger[] hangers;
     private int nextHanger;
     private float vigor, flash;
+    private Grandeur grandeur;
 
     TreeGlow(TreeEffects.View view) {
         this.view = view;
@@ -54,6 +55,7 @@ final class TreeGlow {
         nextLevel = 0;
         hangers = new Hanger[view.species() == Species.JUNGLE && view.tier() > 1 ? view.tier() * 12 : 0];
         nextHanger = 0;
+        if (grandeur == null || grandeur.tier() != view.tier()) grandeur = new Grandeur(view);
     }
 
     void tick(ClientLevel level) {
@@ -68,6 +70,7 @@ final class TreeGlow {
 
         // Re-reads a little of the tree each tick, so growth and chopping show up without a hitch.
         if (!level.isLoaded(view.origin())) return;
+        grandeur.tick(level);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         var logs = Palette.of(view.species()).logs();
         for (int i = 0; i < LEVELS_PER_TICK; i++) {
@@ -109,6 +112,8 @@ final class TreeGlow {
         Species species = view.species();
         int height = species.height(shapeTier());
 
+        grandeur.render(glow, level, time, night, fade * (0.6f + 0.4f * vigor));
+
         double trunk = species.trunkRadius(shapeTier()) * 2.5 + 2;
         if (glow.sees(new AABB(origin).inflate(trunk, 0, trunk).expandTowards(0, height, 0))) {
             glow.veins(origin);
@@ -139,11 +144,15 @@ final class TreeGlow {
 
     /** A steady glow plus a double beat, lub-dub, that travels up from the roots. */
     private float veinStrength(float y, float time) {
-        float beat = time / BEAT - y / BEAT_LENGTH;
+        return vigor * (0.35f + 0.6f * pulse(time, y)) + 0.5f * flash;
+    }
+
+    /** The heartbeat as felt at a distance from the roots, along the trunk or over the ground. */
+    static float pulse(float time, float distance) {
+        float beat = time / BEAT - distance / BEAT_LENGTH;
         beat -= (float) Math.floor(beat);
         float lub = (beat - 0.3f) / 0.07f, dub = (beat - 0.52f) / 0.07f;
-        float pulse = (float) (Math.exp(-lub * lub) + 0.6 * Math.exp(-dub * dub));
-        return vigor * (0.35f + 0.6f * pulse) + 0.5f * flash;
+        return (float) (Math.exp(-lub * lub) + 0.6 * Math.exp(-dub * dub));
     }
 
     private void drawHangers(Glow glow, float time, float strength) {

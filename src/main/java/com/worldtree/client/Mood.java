@@ -14,7 +14,7 @@ import net.minecraft.util.RandomSource;
 
 /** The air around each species: its sap colour and the specks that drift under its crown. */
 enum Mood {
-    DARK_OAK(0xB48CFF) {
+    DARK_OAK(0xB48CFF, 0xA794D6, 0x46326E) {
         @Override
         void drift(Air air) {
             if (air.chance(0.5f)) {
@@ -28,7 +28,7 @@ enum Mood {
             }
         }
     },
-    OAK(0xFFC83D) {
+    OAK(0xFFC83D, 0xF0D29A, 0x5A4426) {
         @Override
         void drift(Air air) {
             if (air.chance(0.5f * (1 - air.night))) {
@@ -39,7 +39,7 @@ enum Mood {
             }
         }
     },
-    BIRCH(0x4FC3F7) {
+    BIRCH(0x4FC3F7, 0xBFD9EE, 0x2F4568) {
         @Override
         void drift(Air air) {
             // Dim by day, brightest under a full moon.
@@ -50,7 +50,7 @@ enum Mood {
             }
         }
     },
-    SPRUCE(0x6FF0E0) {
+    SPRUCE(0x6FF0E0, 0xA9DDD6, 0x1F4A55) {
         @Override
         void drift(Air air) {
             if (air.chance(0.8f)) {
@@ -58,7 +58,7 @@ enum Mood {
             }
         }
     },
-    JUNGLE(0x7CFF5B) {
+    JUNGLE(0x7CFF5B, 0xB4DDA0, 0x1F4A35) {
         @Override
         void drift(Air air) {
             if (air.chance(0.7f)) {
@@ -67,7 +67,7 @@ enum Mood {
             }
         }
     },
-    CHERRY(0xFF7AC8) {
+    CHERRY(0xFF7AC8, 0xF2BBD6, 0x5A2F55) {
         @Override
         void drift(Air air) {
             // The wind rises and falls, with a storm about every forty seconds.
@@ -78,16 +78,21 @@ enum Mood {
                 if (!air.chance(0.25f + (float) gust * 0.6f)) continue;
                 double speed = 0.02 + 0.22 * gust;
                 air.add(WorldTreeClient.petals, Math.cos(heading) * speed, -0.02, Math.sin(heading) * speed)
-                        .color(0xFFFFFF).size(0.09f).sway(0.002f).lasting(160).falling(0.02f).glowing(air.night > 0.3f);
+                        .color(0xFFFFFF).size(0.09f).sway(0.002f).lasting(160).falling(0.02f);
             }
         }
     };
 
     private static final int REACH = 18;
 
-    final int sap;
+    /** Colour of the sap, and of the air by day and by night. */
+    final int sap, haze, dusk;
 
-    Mood(int sap) { this.sap = sap; }
+    Mood(int sap, int haze, int dusk) {
+        this.sap = sap;
+        this.haze = haze;
+        this.dusk = dusk;
+    }
 
     abstract void drift(Air air);
 
@@ -105,11 +110,7 @@ enum Mood {
         if (distance > edge + REACH || above < -16 || above > species.height(tier) + REACH) return;
 
         // Follow the player's particle setting, and let the mood deepen with each tier.
-        float amount = switch (mc.options.particles().get()) {
-            case ALL -> 1f;
-            case DECREASED -> 0.5f;
-            case MINIMAL -> 0.1f;
-        } * (0.4f + 0.2f * tier);
+        float amount = particleAmount(mc) * (0.4f + 0.2f * tier);
         Air air = new Air(mc, level, origin, edge, amount);
         for (int i = 0; i < 2; i++) drift(air);
         if (tree.view.vigor() == Vigor.GROWING) climb(mc, level, tree, amount);
@@ -118,6 +119,14 @@ enum Mood {
         if (distance < trunk && Math.abs(above) < trunk && level.getGameTime() % TreeGlow.BEAT == 0) {
             level.playLocalSound(origin, SoundEvents.BEACON_AMBIENT, SoundSource.AMBIENT, 0.5f, 1f - 0.1f * tier, false);
         }
+    }
+
+    static float particleAmount(Minecraft mc) {
+        return switch (mc.options.particles().get()) {
+            case ALL -> 1f;
+            case DECREASED -> 0.5f;
+            case MINIMAL -> 0.1f;
+        };
     }
 
     /** Lights that rise along the bark while a tier is growing. */

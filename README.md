@@ -30,6 +30,9 @@ Drawn on the client, except for the wisps and a few flowers that open on bare gr
 - Sap veins on the trunk beat like a heart. They flare when fed, dim when thirsty, and shine while growing.
 - Each kind has its own air, sap colour and tier-up flower. Edit them in `client/Mood.java` and `Palette.java`.
 - Reaching a tier rings a bell and rolls a ring of light over the ground. The last tier also raises a beam.
+- From tier 2 the air around a tree takes on its colours: tinted sky and haze, a shining crown, wandering
+  spirit lights, glowing grass and mist; light shafts join at tier 3. It builds up with each tier.
+  Colours are in `client/Mood.java`, haze distances at the top of `client/Atmosphere.java`.
 - Specks follow the vanilla Particles setting, and sounds follow the Ambient/Environment volume.
 
 ## Known limits of this version

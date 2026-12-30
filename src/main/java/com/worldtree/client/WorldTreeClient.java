@@ -26,6 +26,8 @@ public final class WorldTreeClient {
 
     private final List<TreeGlow> trees = new ArrayList<>();
     private final List<LightRing> rings = new ArrayList<>();
+    private final Atmosphere atmosphere = new Atmosphere();
+    private final GlowGrass grass = new GlowGrass();
     private TreeEffects.Trees shown;
 
     public WorldTreeClient(IEventBus modBus) {
@@ -33,6 +35,8 @@ public final class WorldTreeClient {
         NeoForge.EVENT_BUS.addListener(this::onTick);
         NeoForge.EVENT_BUS.addListener(this::onRender);
         NeoForge.EVENT_BUS.addListener(this::onLogout);
+        NeoForge.EVENT_BUS.addListener(atmosphere::onFogColor);
+        NeoForge.EVENT_BUS.addListener(atmosphere::onFog);
     }
 
     private void registerParticles(RegisterParticleProvidersEvent event) {
@@ -69,7 +73,10 @@ public final class WorldTreeClient {
             rings.add(ring);
         }
         rings.removeIf(LightRing::tick);
-        if (shown == null || shown.dimension() != level.dimension()) return;
+        boolean here = shown != null && shown.dimension() == level.dimension();
+        atmosphere.tick(mc, level, here ? trees : List.of());
+        grass.tick(level, mc.player.blockPosition(), here ? trees : List.of());
+        if (!here) return;
         for (TreeGlow tree : trees) {
             tree.tick(level);
             Mood.of(tree.view.species()).tick(mc, level, tree);
@@ -99,6 +106,7 @@ public final class WorldTreeClient {
         Glow glow = new Glow(event);
         if (shown != null && shown.dimension() == level.dimension()) {
             for (TreeGlow tree : trees) tree.render(glow, level);
+            grass.render(glow, level.getGameTime() % (TreeGlow.BEAT * 1000L) + glow.partialTick, night(level));
         }
         for (LightRing ring : rings) ring.render(glow, level);
         glow.finish();
@@ -107,6 +115,8 @@ public final class WorldTreeClient {
     private void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         trees.clear();
         rings.clear();
+        atmosphere.clear();
+        grass.clear();
         shown = null;
         TreeEffects.received = null;
         TreeEffects.receivedTierUps.clear();

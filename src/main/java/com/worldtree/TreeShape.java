@@ -1,6 +1,7 @@
 package com.worldtree;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -54,6 +55,20 @@ public final class TreeShape {
             out.add(new Voxel(p.x, p.y, p.z, tree.get(p)));
         }
         return out;
+    }
+
+    /** Up to {@code count} leaves with open air beside or above them, spread evenly. Slow, like perches. */
+    public static List<Voxel> outerLeaves(Species species, long seed, int tier, int count) {
+        Map<Pos, Kind> tree = new LinkedHashMap<>();
+        for (int t = 1; t <= tier; t++) grow(tree, species, seed, t);
+        List<Voxel> out = new ArrayList<>();
+        tree.forEach((p, kind) -> {
+            if (kind == Kind.LEAF && !(tree.containsKey(new Pos(p.x + 1, p.y, p.z)) && tree.containsKey(new Pos(p.x - 1, p.y, p.z))
+                    && tree.containsKey(new Pos(p.x, p.y, p.z + 1)) && tree.containsKey(new Pos(p.x, p.y, p.z - 1))
+                    && tree.containsKey(new Pos(p.x, p.y + 1, p.z)))) out.add(new Voxel(p.x, p.y, p.z, kind));
+        });
+        Collections.shuffle(out, new Random(seed));
+        return List.copyOf(out.subList(0, Math.min(count, out.size())));
     }
 
     private static boolean isWood(Map<Pos, Kind> tree, int x, int y, int z) {

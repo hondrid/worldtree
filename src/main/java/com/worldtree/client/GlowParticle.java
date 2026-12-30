@@ -8,7 +8,7 @@ import net.minecraft.client.particle.TextureSheetParticle;
 /** A drifting speck that fades in and out. */
 final class GlowParticle extends TextureSheetParticle {
     private float strength = 1, blink, sway;
-    private boolean glowing = true, landing;
+    private boolean landing;
     private final float phase = random.nextFloat() * 6.28f;
 
     GlowParticle(ClientLevel level, double x, double y, double z, SpriteSet sprites) {
@@ -36,7 +36,6 @@ final class GlowParticle extends TextureSheetParticle {
     GlowParticle size(float size) { quadSize = size; return this; }
     GlowParticle strength(float strength) { this.strength = strength; return this; }
     GlowParticle sway(float sway) { this.sway = sway; return this; }
-    GlowParticle glowing(boolean glowing) { this.glowing = glowing; return this; }
     /** Blinks like a firefly; the number is how fast. */
     GlowParticle blink(float blink) { this.blink = blink; return this; }
 
@@ -69,7 +68,7 @@ final class GlowParticle extends TextureSheetParticle {
 
     @Override
     protected int getLightColor(float partialTick) {
-        return glowing ? 0xF000F0 : super.getLightColor(partialTick);
+        return 0xF000F0; // full brightness
     }
 
     @Override
