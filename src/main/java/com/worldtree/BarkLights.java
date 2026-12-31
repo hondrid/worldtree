@@ -60,7 +60,7 @@ final class BarkLights {
             }
             BlockPos pos = standing ? beside(level, wood) : null;
             if (pos == null || level.getRawBrightness(pos, 0) >= BRIGHT_ENOUGH) continue;
-            level.setBlock(pos, WorldTreeMod.WISP_BLOCK.get().of(tree.species), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            level.setBlock(pos, YggdrasilMod.WISP_BLOCK.get().of(tree.species), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             lit.put(wood, pos);
             return true;
         }

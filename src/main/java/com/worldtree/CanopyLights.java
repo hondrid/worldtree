@@ -55,7 +55,7 @@ final class CanopyLights {
             }
             BlockPos pos = spot.crown ? underCrown(level, column, tier, tree.species) : overGround(level, column, tree.species);
             if (pos == null || level.getBrightness(LightLayer.SKY, pos) >= BRIGHT_ENOUGH) continue;
-            level.setBlock(pos, WorldTreeMod.WISP_BLOCK.get().of(tree.species), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            level.setBlock(pos, YggdrasilMod.WISP_BLOCK.get().of(tree.species), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             lit.put(spot, pos);
             return true;
         }
@@ -119,12 +119,12 @@ final class CanopyLights {
 
     /** Plants are left alone, so a wisp never eats a flower. */
     private static boolean isFree(BlockState state) {
-        return state.isAir() || state.is(WorldTreeMod.WISP_BLOCK.get());
+        return state.isAir() || state.is(YggdrasilMod.WISP_BLOCK.get());
     }
 
     /** Unloaded chunks count as fine, so nothing is forgotten while they are away. */
     static boolean isWisp(ServerLevel level, BlockPos pos) {
-        return !level.isLoaded(pos) || level.getBlockState(pos).is(WorldTreeMod.WISP_BLOCK.get());
+        return !level.isLoaded(pos) || level.getBlockState(pos).is(YggdrasilMod.WISP_BLOCK.get());
     }
 
     // The spot is the wisp's own column, so only the position and layer need saving.

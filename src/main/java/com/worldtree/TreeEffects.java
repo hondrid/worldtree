@@ -43,7 +43,7 @@ public final class TreeEffects {
 
     /** Every tree in the player's dimension. */
     public record Trees(ResourceKey<Level> dimension, List<View> views) implements CustomPacketPayload {
-        static final Type<Trees> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(WorldTreeMod.MODID, "trees"));
+        static final Type<Trees> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(YggdrasilMod.MODID, "trees"));
         static final StreamCodec<FriendlyByteBuf, Trees> CODEC = StreamCodec.composite(
                 ResourceKey.streamCodec(Registries.DIMENSION), Trees::dimension,
                 View.CODEC.apply(ByteBufCodecs.list()), Trees::views,
@@ -55,7 +55,7 @@ public final class TreeEffects {
 
     /** One tree has just finished growing into {@code tier}. */
     public record TierUp(BlockPos origin, Species species, int tier) implements CustomPacketPayload {
-        static final Type<TierUp> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(WorldTreeMod.MODID, "tier_up"));
+        static final Type<TierUp> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(YggdrasilMod.MODID, "tier_up"));
         static final StreamCodec<FriendlyByteBuf, TierUp> CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, TierUp::origin,
                 NeoForgeStreamCodecs.enumCodec(Species.class), TierUp::species,

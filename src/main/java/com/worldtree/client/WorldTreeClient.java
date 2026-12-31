@@ -1,7 +1,8 @@
 package com.worldtree.client;
 
 import com.worldtree.TreeEffects;
-import com.worldtree.WorldTreeMod;
+import com.worldtree.YggdrasilMod;
+
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -20,7 +21,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /** Client side of the mod: keeps one {@link TreeGlow} per tree and draws the effects around it. */
-@Mod(value = WorldTreeMod.MODID, dist = Dist.CLIENT)
+@Mod(value = YggdrasilMod.MODID, dist = Dist.CLIENT)
 public final class WorldTreeClient {
     static SpriteSet motes, runes, frost, petals;
 
@@ -40,11 +41,11 @@ public final class WorldTreeClient {
     }
 
     private void registerParticles(RegisterParticleProvidersEvent event) {
-        event.registerSpriteSet(WorldTreeMod.MOTE.get(), sprites -> provider(motes = sprites));
-        event.registerSpriteSet(WorldTreeMod.RUNE.get(), sprites -> provider(runes = sprites));
-        event.registerSpriteSet(WorldTreeMod.FROST.get(), sprites -> provider(frost = sprites));
-        event.registerSpriteSet(WorldTreeMod.PETAL.get(), sprites -> provider(petals = sprites));
-        event.registerSpriteSet(WorldTreeMod.WISP.get(), WorldTreeClient::wisp);
+        event.registerSpriteSet(YggdrasilMod.MOTE.get(), sprites -> provider(motes = sprites));
+        event.registerSpriteSet(YggdrasilMod.RUNE.get(), sprites -> provider(runes = sprites));
+        event.registerSpriteSet(YggdrasilMod.FROST.get(), sprites -> provider(frost = sprites));
+        event.registerSpriteSet(YggdrasilMod.PETAL.get(), sprites -> provider(petals = sprites));
+        event.registerSpriteSet(YggdrasilMod.WISP.get(), WorldTreeClient::wisp);
     }
 
     /** The visible part of a light under the canopy, in its tree's sap colour. */

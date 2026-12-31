@@ -18,9 +18,9 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-@Mod(WorldTreeMod.MODID)
-public class WorldTreeMod {
-    public static final String MODID = "worldtree";
+@Mod(YggdrasilMod.MODID)
+public class YggdrasilMod {
+    public static final String MODID = "yggdrasil";
 
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
@@ -48,7 +48,7 @@ public class WorldTreeMod {
         }
     }
 
-    public WorldTreeMod(IEventBus modBus) {
+    public YggdrasilMod(IEventBus modBus) {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         PARTICLES.register(modBus);

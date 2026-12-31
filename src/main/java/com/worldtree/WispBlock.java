@@ -52,7 +52,7 @@ public final class WispBlock extends Block {
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         for (int i = 0; i < 2; i++) {
-            level.addParticle(WorldTreeMod.WISP.get(), pos.getX() + 0.3 + random.nextDouble() * 0.4,
+            level.addParticle(YggdrasilMod.WISP.get(), pos.getX() + 0.3 + random.nextDouble() * 0.4,
                     pos.getY() + 0.3 + random.nextDouble() * 0.4, pos.getZ() + 0.3 + random.nextDouble() * 0.4,
                     state.getValue(KIND), 0, 0);
         }
