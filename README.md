@@ -1,4 +1,4 @@
-# World Tree (NeoForge 21.1.268, Minecraft 1.21.1, Java 21)
+# Yggdrasil (NeoForge 21.1.265, Minecraft 1.21.1, Java 21)
 
 Build: `./gradlew build` (jar lands in `build/libs/`). Try it: `./gradlew runClient`.
 
@@ -8,7 +8,7 @@ Build: `./gradlew build` (jar lands in `build/libs/`). Try it: `./gradlew runCli
 - Plant one sapling and use bone meal once: a young tree of that kind grows.
 - Use bone meal on the logs at the base to feed it. Sneak to feed a whole stack.
 - Right-click the base with an empty hand for tier, bone meal, water and progress.
-- Testing: `/worldtree finish` (cheats on) completes the next tier quickly, ignoring water.
+- Testing: `/yggdrasil finish` (cheats on) completes the next tier quickly, ignoring water.
 
 Heights below are for dark oak; other kinds differ (see `Species.java`). Costs are the same for all.
 

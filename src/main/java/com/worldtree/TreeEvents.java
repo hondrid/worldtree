@@ -91,9 +91,9 @@ public final class TreeEvents {
         return Component.literal(text);
     }
 
-    /** /worldtree finish: for testing, instantly fills the nearest tree's next growth. */
+    /** /yggdrasil finish: for testing, instantly fills the nearest tree's next growth. */
     static void onCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("worldtree")
+        event.getDispatcher().register(Commands.literal("yggdrasil")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("finish").executes(TreeEvents::finish)));
     }

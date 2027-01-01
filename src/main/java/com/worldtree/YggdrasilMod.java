@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -21,6 +22,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 @Mod(YggdrasilMod.MODID)
 public class YggdrasilMod {
     public static final String MODID = "yggdrasil";
+    /** The mod id up to 0.4.0. Blocks and items saved under it still load, see {@link #keepOldName}. */
+    private static final String OLD_MODID = "worldtree";
 
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
@@ -45,7 +48,14 @@ public class YggdrasilMod {
             DeferredBlock<YggdrasilSaplingBlock> block = BLOCKS.register(id, () -> new YggdrasilSaplingBlock(
                     species, BlockBehaviour.Properties.ofFullCopy(Palette.of(species).sapling())));
             SAPLING_ITEMS.add(ITEMS.registerSimpleBlockItem(id, block));
+            keepOldName(BLOCKS, id);
+            keepOldName(ITEMS, id);
         }
+        keepOldName(BLOCKS, "wisp");
+    }
+
+    private static void keepOldName(DeferredRegister<?> register, String id) {
+        register.addAlias(ResourceLocation.fromNamespaceAndPath(OLD_MODID, id), ResourceLocation.fromNamespaceAndPath(MODID, id));
     }
 
     public YggdrasilMod(IEventBus modBus) {

@@ -24,7 +24,7 @@ public final class WorldTree {
     int progress;      // 0..Tiers.growthTicks(nextTier())
     int placed;        // blocks of the current plan already handled
     int water;         // last water count, not saved
-    boolean forced;    // set by /worldtree finish
+    boolean forced;    // set by /yggdrasil finish
     long lastDayTime;
     private int bloomAge = -1; // ticks since the last tier-up while flowers open, not saved
     final CanopyLights lights = new CanopyLights();

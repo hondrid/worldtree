@@ -1,0 +1,620 @@
+From a628e0b5beac1614ddd96b27e8c42370bfd33012 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 05:12:08 +0000
+Subject: [PATCH] Finish the rename to Yggdrasil
+
+The mod id changed to yggdrasil, but the assets, recipes, loot tables and
+tags still used the worldtree namespace, so the game could not find them.
+
+Blocks and items saved under the old id are aliased to the new one, so
+existing worlds keep their saplings, wisps and growing trees.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FX4PeQJQqHUEno1WzY4eHW
+---
+ README.md                                           |   4 ++--
+ src/main/java/com/worldtree/TreeData.java           |   1 +
+ src/main/java/com/worldtree/TreeEffects.java        |   2 +-
+ src/main/java/com/worldtree/TreeEvents.java         |   4 ++--
+ src/main/java/com/worldtree/WorldTree.java          |   2 +-
+ src/main/java/com/worldtree/YggdrasilMod.java       |  10 ++++++++++
+ src/main/java/com/worldtree/client/Glow.java        |   6 +++---
+ .../worldtree/blockstates/birch_world_sapling.json  |   1 -
+ .../worldtree/blockstates/cherry_world_sapling.json |   1 -
+ .../worldtree/blockstates/jungle_world_sapling.json |   1 -
+ .../worldtree/blockstates/oak_world_sapling.json    |   1 -
+ .../worldtree/blockstates/spruce_world_sapling.json |   1 -
+ .../assets/worldtree/blockstates/wisp.json          |   1 -
+ .../worldtree/blockstates/yggdrasil_sapling.json    |   1 -
+ src/main/resources/assets/worldtree/lang/en_us.json |   1 -
+ .../resources/assets/worldtree/particles/frost.json |   1 -
+ .../resources/assets/worldtree/particles/mote.json  |   1 -
+ .../resources/assets/worldtree/particles/wisp.json  |   1 -
+ .../yggdrasil/blockstates/birch_world_sapling.json  |   1 +
+ .../yggdrasil/blockstates/cherry_world_sapling.json |   1 +
+ .../yggdrasil/blockstates/jungle_world_sapling.json |   1 +
+ .../yggdrasil/blockstates/oak_world_sapling.json    |   1 +
+ .../yggdrasil/blockstates/spruce_world_sapling.json |   1 +
+ .../assets/yggdrasil/blockstates/wisp.json          |   1 +
+ .../yggdrasil/blockstates/yggdrasil_sapling.json    |   1 +
+ src/main/resources/assets/yggdrasil/lang/en_us.json |   1 +
+ .../models/block/birch_world_sapling.json           |   0
+ .../models/block/cherry_world_sapling.json          |   0
+ .../models/block/jungle_world_sapling.json          |   0
+ .../models/block/oak_world_sapling.json             |   0
+ .../models/block/spruce_world_sapling.json          |   0
+ .../{worldtree => yggdrasil}/models/block/wisp.json |   0
+ .../models/block/yggdrasil_sapling.json             |   0
+ .../models/item/birch_world_sapling.json            |   0
+ .../models/item/cherry_world_sapling.json           |   0
+ .../models/item/jungle_world_sapling.json           |   0
+ .../models/item/oak_world_sapling.json              |   0
+ .../models/item/spruce_world_sapling.json           |   0
+ .../models/item/yggdrasil_sapling.json              |   0
+ .../resources/assets/yggdrasil/particles/frost.json |   1 +
+ .../resources/assets/yggdrasil/particles/mote.json  |   1 +
+ .../{worldtree => yggdrasil}/particles/petal.json   |   0
+ .../{worldtree => yggdrasil}/particles/rune.json    |   0
+ .../resources/assets/yggdrasil/particles/wisp.json  |   1 +
+ .../textures/particle/frost.png                     | Bin
+ .../textures/particle/mote.png                      | Bin
+ .../data/minecraft/tags/block/saplings.json         |   2 +-
+ .../data/minecraft/tags/item/saplings.json          |   2 +-
+ .../loot_table/blocks/birch_world_sapling.json      |   2 +-
+ .../loot_table/blocks/cherry_world_sapling.json     |   2 +-
+ .../loot_table/blocks/jungle_world_sapling.json     |   2 +-
+ .../loot_table/blocks/oak_world_sapling.json        |   2 +-
+ .../loot_table/blocks/spruce_world_sapling.json     |   2 +-
+ .../loot_table/blocks/yggdrasil_sapling.json        |   2 +-
+ .../recipe/birch_world_sapling.json                 |   2 +-
+ .../recipe/cherry_world_sapling.json                |   2 +-
+ .../recipe/jungle_world_sapling.json                |   2 +-
+ .../recipe/oak_world_sapling.json                   |   2 +-
+ .../recipe/spruce_world_sapling.json                |   2 +-
+ .../recipe/yggdrasil_sapling.json                   |   2 +-
+ 60 files changed, 45 insertions(+), 34 deletions(-)
+ delete mode 100644 src/main/resources/assets/worldtree/blockstates/birch_world_sapling.json
+ delete mode 100644 src/main/resources/assets/worldtree/blockstates/cherry_world_sapling.json
+ delete mode 100644 src/main/resources/assets/worldtree/blockstates/jungle_world_sapling.json
+ delete mode 100644 src/main/resources/assets/worldtree/blockstates/oak_world_sapling.json
+ delete mode 100644 src/main/resources/assets/worldtree/blockstates/spruce_world_sapling.json
+ delete mode 100644 src/main/resources/assets/worldtree/blockstates/wisp.json
+ delete mode 100644 src/main/resources/assets/worldtree/blockstates/yggdrasil_sapling.json
+ delete mode 100644 src/main/resources/assets/worldtree/lang/en_us.json
+ delete mode 100644 src/main/resources/assets/worldtree/particles/frost.json
+ delete mode 100644 src/main/resources/assets/worldtree/particles/mote.json
+ delete mode 100644 src/main/resources/assets/worldtree/particles/wisp.json
+ create mode 100644 src/main/resources/assets/yggdrasil/blockstates/birch_world_sapling.json
+ create mode 100644 src/main/resources/assets/yggdrasil/blockstates/cherry_world_sapling.json
+ create mode 100644 src/main/resources/assets/yggdrasil/blockstates/jungle_world_sapling.json
+ create mode 100644 src/main/resources/assets/yggdrasil/blockstates/oak_world_sapling.json
+ create mode 100644 src/main/resources/assets/yggdrasil/blockstates/spruce_world_sapling.json
+ create mode 100644 src/main/resources/assets/yggdrasil/blockstates/wisp.json
+ create mode 100644 src/main/resources/assets/yggdrasil/blockstates/yggdrasil_sapling.json
+ create mode 100644 src/main/resources/assets/yggdrasil/lang/en_us.json
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/block/birch_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/block/cherry_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/block/jungle_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/block/oak_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/block/spruce_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/block/wisp.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/block/yggdrasil_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/item/birch_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/item/cherry_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/item/jungle_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/item/oak_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/item/spruce_world_sapling.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/models/item/yggdrasil_sapling.json (100%)
+ create mode 100644 src/main/resources/assets/yggdrasil/particles/frost.json
+ create mode 100644 src/main/resources/assets/yggdrasil/particles/mote.json
+ rename src/main/resources/assets/{worldtree => yggdrasil}/particles/petal.json (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/particles/rune.json (100%)
+ create mode 100644 src/main/resources/assets/yggdrasil/particles/wisp.json
+ rename src/main/resources/assets/{worldtree => yggdrasil}/textures/particle/frost.png (100%)
+ rename src/main/resources/assets/{worldtree => yggdrasil}/textures/particle/mote.png (100%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/loot_table/blocks/birch_world_sapling.json (65%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/loot_table/blocks/cherry_world_sapling.json (65%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/loot_table/blocks/jungle_world_sapling.json (65%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/loot_table/blocks/oak_world_sapling.json (65%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/loot_table/blocks/spruce_world_sapling.json (65%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/loot_table/blocks/yggdrasil_sapling.json (65%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/recipe/birch_world_sapling.json (56%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/recipe/cherry_world_sapling.json (55%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/recipe/jungle_world_sapling.json (55%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/recipe/oak_world_sapling.json (71%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/recipe/spruce_world_sapling.json (55%)
+ rename src/main/resources/data/{worldtree => yggdrasil}/recipe/yggdrasil_sapling.json (55%)
+
+diff --git a/README.md b/README.md
+index f6cef3a..f661fc0 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# World Tree (NeoForge 21.1.268, Minecraft 1.21.1, Java 21)
++# Yggdrasil (NeoForge 21.1.265, Minecraft 1.21.1, Java 21)
+ 
+ Build: `./gradlew build` (jar lands in `build/libs/`). Try it: `./gradlew runClient`.
+ 
+@@ -8,7 +8,7 @@ Build: `./gradlew build` (jar lands in `build/libs/`). Try it: `./gradlew runCli
+ - Plant one sapling and use bone meal once: a young tree of that kind grows.
+ - Use bone meal on the logs at the base to feed it. Sneak to feed a whole stack.
+ - Right-click the base with an empty hand for tier, bone meal, water and progress.
+-- Testing: `/worldtree finish` (cheats on) completes the next tier quickly, ignoring water.
++- Testing: `/yggdrasil finish` (cheats on) completes the next tier quickly, ignoring water.
+ 
+ Heights below are for dark oak; other kinds differ (see `Species.java`). Costs are the same for all.
+ 
+diff --git a/src/main/java/com/worldtree/TreeData.java b/src/main/java/com/worldtree/TreeData.java
+index afc06ef..00bef6e 100644
+--- a/src/main/java/com/worldtree/TreeData.java
++++ b/src/main/java/com/worldtree/TreeData.java
+@@ -18,6 +18,7 @@ public final class TreeData extends SavedData {
+ 
+     static TreeData get(ServerLevel level) {
+         return level.getDataStorage().computeIfAbsent(
++                // File name from before the rename. Changing it would make every planted tree stop growing.
+                 new SavedData.Factory<>(TreeData::new, TreeData::load), "worldtree_trees");
+     }
+ 
+diff --git a/src/main/java/com/worldtree/TreeEffects.java b/src/main/java/com/worldtree/TreeEffects.java
+index 32f078c..0122453 100644
+--- a/src/main/java/com/worldtree/TreeEffects.java
++++ b/src/main/java/com/worldtree/TreeEffects.java
+@@ -91,7 +91,7 @@ public final class TreeEffects {
+     static void tierUp(ServerLevel level, WorldTree tree) {
+         PacketDistributor.sendToPlayersInDimension(level, new TierUp(tree.origin, tree.species, tree.tier));
+         if (tree.isMature()) {
+-            Component message = Component.translatable("message.worldtree.awakened");
++            Component message = Component.translatable("message.yggdrasil.awakened");
+             level.players().forEach(player -> player.sendSystemMessage(message));
+         }
+     }
+diff --git a/src/main/java/com/worldtree/TreeEvents.java b/src/main/java/com/worldtree/TreeEvents.java
+index e5cf3fa..2e4cb9d 100644
+--- a/src/main/java/com/worldtree/TreeEvents.java
++++ b/src/main/java/com/worldtree/TreeEvents.java
+@@ -91,9 +91,9 @@ public final class TreeEvents {
+         return Component.literal(text);
+     }
+ 
+-    /** /worldtree finish: for testing, instantly fills the nearest tree's next growth. */
++    /** /yggdrasil finish: for testing, instantly fills the nearest tree's next growth. */
+     static void onCommands(RegisterCommandsEvent event) {
+-        event.getDispatcher().register(Commands.literal("worldtree")
++        event.getDispatcher().register(Commands.literal("yggdrasil")
+                 .requires(source -> source.hasPermission(2))
+                 .then(Commands.literal("finish").executes(TreeEvents::finish)));
+     }
+diff --git a/src/main/java/com/worldtree/WorldTree.java b/src/main/java/com/worldtree/WorldTree.java
+index 8e217b4..3b57f2d 100644
+--- a/src/main/java/com/worldtree/WorldTree.java
++++ b/src/main/java/com/worldtree/WorldTree.java
+@@ -24,7 +24,7 @@ public final class WorldTree {
+     int progress;      // 0..Tiers.growthTicks(nextTier())
+     int placed;        // blocks of the current plan already handled
+     int water;         // last water count, not saved
+-    boolean forced;    // set by /worldtree finish
++    boolean forced;    // set by /yggdrasil finish
+     long lastDayTime;
+     private int bloomAge = -1; // ticks since the last tier-up while flowers open, not saved
+     final CanopyLights lights = new CanopyLights();
+diff --git a/src/main/java/com/worldtree/YggdrasilMod.java b/src/main/java/com/worldtree/YggdrasilMod.java
+index 025e35d..e569390 100644
+--- a/src/main/java/com/worldtree/YggdrasilMod.java
++++ b/src/main/java/com/worldtree/YggdrasilMod.java
+@@ -7,6 +7,7 @@ import java.util.function.Supplier;
+ import net.minecraft.core.particles.ParticleType;
+ import net.minecraft.core.particles.SimpleParticleType;
+ import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.ResourceLocation;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.CreativeModeTabs;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+@@ -21,6 +22,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
+ @Mod(YggdrasilMod.MODID)
+ public class YggdrasilMod {
+     public static final String MODID = "yggdrasil";
++    /** The mod id up to 0.4.0. Blocks and items saved under it still load, see {@link #keepOldName}. */
++    private static final String OLD_MODID = "worldtree";
+ 
+     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
+     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
+@@ -45,7 +48,14 @@ public class YggdrasilMod {
+             DeferredBlock<YggdrasilSaplingBlock> block = BLOCKS.register(id, () -> new YggdrasilSaplingBlock(
+                     species, BlockBehaviour.Properties.ofFullCopy(Palette.of(species).sapling())));
+             SAPLING_ITEMS.add(ITEMS.registerSimpleBlockItem(id, block));
++            keepOldName(BLOCKS, id);
++            keepOldName(ITEMS, id);
+         }
++        keepOldName(BLOCKS, "wisp");
++    }
++
++    private static void keepOldName(DeferredRegister<?> register, String id) {
++        register.addAlias(ResourceLocation.fromNamespaceAndPath(OLD_MODID, id), ResourceLocation.fromNamespaceAndPath(MODID, id));
+     }
+ 
+     public YggdrasilMod(IEventBus modBus) {
+diff --git a/src/main/java/com/worldtree/client/Glow.java b/src/main/java/com/worldtree/client/Glow.java
+index 4599704..20020dc 100644
+--- a/src/main/java/com/worldtree/client/Glow.java
++++ b/src/main/java/com/worldtree/client/Glow.java
+@@ -19,11 +19,11 @@ final class Glow {
+     /** Gives access to the protected render states. */
+     private static final class Types extends RenderType {
+         /** Covers what is behind it, so it shows on pale bark too. */
+-        static final RenderType SOLID = create("worldtree_veins", RENDERTYPE_LIGHTNING_SHADER, TRANSLUCENT_TRANSPARENCY);
++        static final RenderType SOLID = create("yggdrasil_veins", RENDERTYPE_LIGHTNING_SHADER, TRANSLUCENT_TRANSPARENCY);
+         /** Adds light to what is behind it. */
+-        static final RenderType LIGHT = create("worldtree_light", RENDERTYPE_LIGHTNING_SHADER, LIGHTNING_TRANSPARENCY);
++        static final RenderType LIGHT = create("yggdrasil_light", RENDERTYPE_LIGHTNING_SHADER, LIGHTNING_TRANSPARENCY);
+         /** The same, but it shines through fog. */
+-        static final RenderType AURA = create("worldtree_aura", POSITION_COLOR_SHADER, LIGHTNING_TRANSPARENCY);
++        static final RenderType AURA = create("yggdrasil_aura", POSITION_COLOR_SHADER, LIGHTNING_TRANSPARENCY);
+ 
+         private static RenderType create(String name, ShaderStateShard shader, TransparencyStateShard blending) {
+             return create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1 << 16, false, false,
+diff --git a/src/main/resources/assets/worldtree/blockstates/birch_world_sapling.json b/src/main/resources/assets/worldtree/blockstates/birch_world_sapling.json
+deleted file mode 100644
+index ed22d09..0000000
+--- a/src/main/resources/assets/worldtree/blockstates/birch_world_sapling.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"variants":{"":{"model":"worldtree:block/birch_world_sapling"}}}
+diff --git a/src/main/resources/assets/worldtree/blockstates/cherry_world_sapling.json b/src/main/resources/assets/worldtree/blockstates/cherry_world_sapling.json
+deleted file mode 100644
+index 268b98a..0000000
+--- a/src/main/resources/assets/worldtree/blockstates/cherry_world_sapling.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"variants":{"":{"model":"worldtree:block/cherry_world_sapling"}}}
+diff --git a/src/main/resources/assets/worldtree/blockstates/jungle_world_sapling.json b/src/main/resources/assets/worldtree/blockstates/jungle_world_sapling.json
+deleted file mode 100644
+index e81a13e..0000000
+--- a/src/main/resources/assets/worldtree/blockstates/jungle_world_sapling.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"variants":{"":{"model":"worldtree:block/jungle_world_sapling"}}}
+diff --git a/src/main/resources/assets/worldtree/blockstates/oak_world_sapling.json b/src/main/resources/assets/worldtree/blockstates/oak_world_sapling.json
+deleted file mode 100644
+index 47f6f96..0000000
+--- a/src/main/resources/assets/worldtree/blockstates/oak_world_sapling.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"variants":{"":{"model":"worldtree:block/oak_world_sapling"}}}
+diff --git a/src/main/resources/assets/worldtree/blockstates/spruce_world_sapling.json b/src/main/resources/assets/worldtree/blockstates/spruce_world_sapling.json
+deleted file mode 100644
+index 9920493..0000000
+--- a/src/main/resources/assets/worldtree/blockstates/spruce_world_sapling.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"variants":{"":{"model":"worldtree:block/spruce_world_sapling"}}}
+diff --git a/src/main/resources/assets/worldtree/blockstates/wisp.json b/src/main/resources/assets/worldtree/blockstates/wisp.json
+deleted file mode 100644
+index c318221..0000000
+--- a/src/main/resources/assets/worldtree/blockstates/wisp.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"variants":{"":{"model":"worldtree:block/wisp"}}}
+diff --git a/src/main/resources/assets/worldtree/blockstates/yggdrasil_sapling.json b/src/main/resources/assets/worldtree/blockstates/yggdrasil_sapling.json
+deleted file mode 100644
+index 319f31f..0000000
+--- a/src/main/resources/assets/worldtree/blockstates/yggdrasil_sapling.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"variants":{"":{"model":"worldtree:block/yggdrasil_sapling"}}}
+diff --git a/src/main/resources/assets/worldtree/lang/en_us.json b/src/main/resources/assets/worldtree/lang/en_us.json
+deleted file mode 100644
+index 3cc919f..0000000
+--- a/src/main/resources/assets/worldtree/lang/en_us.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"block.worldtree.wisp":"Wisp","block.worldtree.yggdrasil_sapling":"Yggdrasil Sapling","block.worldtree.oak_world_sapling":"Yggdrasil Oak Sapling","block.worldtree.birch_world_sapling":"Yggdrasil Birch Sapling","block.worldtree.spruce_world_sapling":"Yggdrasil Spruce Sapling","block.worldtree.jungle_world_sapling":"Yggdrasil Jungle Sapling","block.worldtree.cherry_world_sapling":"Yggdrasil Cherry Sapling","message.worldtree.awakened":"A world tree has awakened. Its light can be seen across the land."}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/frost.json b/src/main/resources/assets/worldtree/particles/frost.json
+deleted file mode 100644
+index 5db481b..0000000
+--- a/src/main/resources/assets/worldtree/particles/frost.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"textures": ["worldtree:frost"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/mote.json b/src/main/resources/assets/worldtree/particles/mote.json
+deleted file mode 100644
+index 312b6d4..0000000
+--- a/src/main/resources/assets/worldtree/particles/mote.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"textures": ["worldtree:mote"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/wisp.json b/src/main/resources/assets/worldtree/particles/wisp.json
+deleted file mode 100644
+index 48a3582..0000000
+--- a/src/main/resources/assets/worldtree/particles/wisp.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"textures": ["worldtree:mote"]}
+diff --git a/src/main/resources/assets/yggdrasil/blockstates/birch_world_sapling.json b/src/main/resources/assets/yggdrasil/blockstates/birch_world_sapling.json
+new file mode 100644
+index 0000000..b3ee601
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/blockstates/birch_world_sapling.json
+@@ -0,0 +1 @@
++{"variants":{"":{"model":"yggdrasil:block/birch_world_sapling"}}}
+diff --git a/src/main/resources/assets/yggdrasil/blockstates/cherry_world_sapling.json b/src/main/resources/assets/yggdrasil/blockstates/cherry_world_sapling.json
+new file mode 100644
+index 0000000..ea55004
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/blockstates/cherry_world_sapling.json
+@@ -0,0 +1 @@
++{"variants":{"":{"model":"yggdrasil:block/cherry_world_sapling"}}}
+diff --git a/src/main/resources/assets/yggdrasil/blockstates/jungle_world_sapling.json b/src/main/resources/assets/yggdrasil/blockstates/jungle_world_sapling.json
+new file mode 100644
+index 0000000..c535b30
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/blockstates/jungle_world_sapling.json
+@@ -0,0 +1 @@
++{"variants":{"":{"model":"yggdrasil:block/jungle_world_sapling"}}}
+diff --git a/src/main/resources/assets/yggdrasil/blockstates/oak_world_sapling.json b/src/main/resources/assets/yggdrasil/blockstates/oak_world_sapling.json
+new file mode 100644
+index 0000000..ef86704
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/blockstates/oak_world_sapling.json
+@@ -0,0 +1 @@
++{"variants":{"":{"model":"yggdrasil:block/oak_world_sapling"}}}
+diff --git a/src/main/resources/assets/yggdrasil/blockstates/spruce_world_sapling.json b/src/main/resources/assets/yggdrasil/blockstates/spruce_world_sapling.json
+new file mode 100644
+index 0000000..efb23fe
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/blockstates/spruce_world_sapling.json
+@@ -0,0 +1 @@
++{"variants":{"":{"model":"yggdrasil:block/spruce_world_sapling"}}}
+diff --git a/src/main/resources/assets/yggdrasil/blockstates/wisp.json b/src/main/resources/assets/yggdrasil/blockstates/wisp.json
+new file mode 100644
+index 0000000..ea9a08b
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/blockstates/wisp.json
+@@ -0,0 +1 @@
++{"variants":{"":{"model":"yggdrasil:block/wisp"}}}
+diff --git a/src/main/resources/assets/yggdrasil/blockstates/yggdrasil_sapling.json b/src/main/resources/assets/yggdrasil/blockstates/yggdrasil_sapling.json
+new file mode 100644
+index 0000000..35451a9
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/blockstates/yggdrasil_sapling.json
+@@ -0,0 +1 @@
++{"variants":{"":{"model":"yggdrasil:block/yggdrasil_sapling"}}}
+diff --git a/src/main/resources/assets/yggdrasil/lang/en_us.json b/src/main/resources/assets/yggdrasil/lang/en_us.json
+new file mode 100644
+index 0000000..9be3413
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/lang/en_us.json
+@@ -0,0 +1 @@
++{"block.yggdrasil.wisp":"Wisp","block.yggdrasil.yggdrasil_sapling":"Yggdrasil Sapling","block.yggdrasil.oak_world_sapling":"Yggdrasil Oak Sapling","block.yggdrasil.birch_world_sapling":"Yggdrasil Birch Sapling","block.yggdrasil.spruce_world_sapling":"Yggdrasil Spruce Sapling","block.yggdrasil.jungle_world_sapling":"Yggdrasil Jungle Sapling","block.yggdrasil.cherry_world_sapling":"Yggdrasil Cherry Sapling","message.yggdrasil.awakened":"A world tree has awakened. Its light can be seen across the land."}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/models/block/birch_world_sapling.json b/src/main/resources/assets/yggdrasil/models/block/birch_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/block/birch_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/block/birch_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/block/cherry_world_sapling.json b/src/main/resources/assets/yggdrasil/models/block/cherry_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/block/cherry_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/block/cherry_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/block/jungle_world_sapling.json b/src/main/resources/assets/yggdrasil/models/block/jungle_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/block/jungle_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/block/jungle_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/block/oak_world_sapling.json b/src/main/resources/assets/yggdrasil/models/block/oak_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/block/oak_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/block/oak_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/block/spruce_world_sapling.json b/src/main/resources/assets/yggdrasil/models/block/spruce_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/block/spruce_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/block/spruce_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/block/wisp.json b/src/main/resources/assets/yggdrasil/models/block/wisp.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/block/wisp.json
+rename to src/main/resources/assets/yggdrasil/models/block/wisp.json
+diff --git a/src/main/resources/assets/worldtree/models/block/yggdrasil_sapling.json b/src/main/resources/assets/yggdrasil/models/block/yggdrasil_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/block/yggdrasil_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/block/yggdrasil_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/item/birch_world_sapling.json b/src/main/resources/assets/yggdrasil/models/item/birch_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/item/birch_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/item/birch_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/item/cherry_world_sapling.json b/src/main/resources/assets/yggdrasil/models/item/cherry_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/item/cherry_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/item/cherry_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/item/jungle_world_sapling.json b/src/main/resources/assets/yggdrasil/models/item/jungle_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/item/jungle_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/item/jungle_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/item/oak_world_sapling.json b/src/main/resources/assets/yggdrasil/models/item/oak_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/item/oak_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/item/oak_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/item/spruce_world_sapling.json b/src/main/resources/assets/yggdrasil/models/item/spruce_world_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/item/spruce_world_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/item/spruce_world_sapling.json
+diff --git a/src/main/resources/assets/worldtree/models/item/yggdrasil_sapling.json b/src/main/resources/assets/yggdrasil/models/item/yggdrasil_sapling.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/models/item/yggdrasil_sapling.json
+rename to src/main/resources/assets/yggdrasil/models/item/yggdrasil_sapling.json
+diff --git a/src/main/resources/assets/yggdrasil/particles/frost.json b/src/main/resources/assets/yggdrasil/particles/frost.json
+new file mode 100644
+index 0000000..dda1997
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/particles/frost.json
+@@ -0,0 +1 @@
++{"textures": ["yggdrasil:frost"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/yggdrasil/particles/mote.json b/src/main/resources/assets/yggdrasil/particles/mote.json
+new file mode 100644
+index 0000000..48681d4
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/particles/mote.json
+@@ -0,0 +1 @@
++{"textures": ["yggdrasil:mote"]}
+\ No newline at end of file
+diff --git a/src/main/resources/assets/worldtree/particles/petal.json b/src/main/resources/assets/yggdrasil/particles/petal.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/particles/petal.json
+rename to src/main/resources/assets/yggdrasil/particles/petal.json
+diff --git a/src/main/resources/assets/worldtree/particles/rune.json b/src/main/resources/assets/yggdrasil/particles/rune.json
+similarity index 100%
+rename from src/main/resources/assets/worldtree/particles/rune.json
+rename to src/main/resources/assets/yggdrasil/particles/rune.json
+diff --git a/src/main/resources/assets/yggdrasil/particles/wisp.json b/src/main/resources/assets/yggdrasil/particles/wisp.json
+new file mode 100644
+index 0000000..ed1f210
+--- /dev/null
++++ b/src/main/resources/assets/yggdrasil/particles/wisp.json
+@@ -0,0 +1 @@
++{"textures": ["yggdrasil:mote"]}
+diff --git a/src/main/resources/assets/worldtree/textures/particle/frost.png b/src/main/resources/assets/yggdrasil/textures/particle/frost.png
+similarity index 100%
+rename from src/main/resources/assets/worldtree/textures/particle/frost.png
+rename to src/main/resources/assets/yggdrasil/textures/particle/frost.png
+diff --git a/src/main/resources/assets/worldtree/textures/particle/mote.png b/src/main/resources/assets/yggdrasil/textures/particle/mote.png
+similarity index 100%
+rename from src/main/resources/assets/worldtree/textures/particle/mote.png
+rename to src/main/resources/assets/yggdrasil/textures/particle/mote.png
+diff --git a/src/main/resources/data/minecraft/tags/block/saplings.json b/src/main/resources/data/minecraft/tags/block/saplings.json
+index 86a563e..e1f9561 100644
+--- a/src/main/resources/data/minecraft/tags/block/saplings.json
++++ b/src/main/resources/data/minecraft/tags/block/saplings.json
+@@ -1 +1 @@
+-{"values":["worldtree:yggdrasil_sapling","worldtree:oak_world_sapling","worldtree:birch_world_sapling","worldtree:spruce_world_sapling","worldtree:jungle_world_sapling","worldtree:cherry_world_sapling"]}
++{"values":["yggdrasil:yggdrasil_sapling","yggdrasil:oak_world_sapling","yggdrasil:birch_world_sapling","yggdrasil:spruce_world_sapling","yggdrasil:jungle_world_sapling","yggdrasil:cherry_world_sapling"]}
+diff --git a/src/main/resources/data/minecraft/tags/item/saplings.json b/src/main/resources/data/minecraft/tags/item/saplings.json
+index 86a563e..e1f9561 100644
+--- a/src/main/resources/data/minecraft/tags/item/saplings.json
++++ b/src/main/resources/data/minecraft/tags/item/saplings.json
+@@ -1 +1 @@
+-{"values":["worldtree:yggdrasil_sapling","worldtree:oak_world_sapling","worldtree:birch_world_sapling","worldtree:spruce_world_sapling","worldtree:jungle_world_sapling","worldtree:cherry_world_sapling"]}
++{"values":["yggdrasil:yggdrasil_sapling","yggdrasil:oak_world_sapling","yggdrasil:birch_world_sapling","yggdrasil:spruce_world_sapling","yggdrasil:jungle_world_sapling","yggdrasil:cherry_world_sapling"]}
+diff --git a/src/main/resources/data/worldtree/loot_table/blocks/birch_world_sapling.json b/src/main/resources/data/yggdrasil/loot_table/blocks/birch_world_sapling.json
+similarity index 65%
+rename from src/main/resources/data/worldtree/loot_table/blocks/birch_world_sapling.json
+rename to src/main/resources/data/yggdrasil/loot_table/blocks/birch_world_sapling.json
+index e3a6cb0..a1c62bd 100644
+--- a/src/main/resources/data/worldtree/loot_table/blocks/birch_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/loot_table/blocks/birch_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"worldtree:birch_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
++{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yggdrasil:birch_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
+diff --git a/src/main/resources/data/worldtree/loot_table/blocks/cherry_world_sapling.json b/src/main/resources/data/yggdrasil/loot_table/blocks/cherry_world_sapling.json
+similarity index 65%
+rename from src/main/resources/data/worldtree/loot_table/blocks/cherry_world_sapling.json
+rename to src/main/resources/data/yggdrasil/loot_table/blocks/cherry_world_sapling.json
+index e9361ff..ad00179 100644
+--- a/src/main/resources/data/worldtree/loot_table/blocks/cherry_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/loot_table/blocks/cherry_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"worldtree:cherry_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
++{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yggdrasil:cherry_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
+diff --git a/src/main/resources/data/worldtree/loot_table/blocks/jungle_world_sapling.json b/src/main/resources/data/yggdrasil/loot_table/blocks/jungle_world_sapling.json
+similarity index 65%
+rename from src/main/resources/data/worldtree/loot_table/blocks/jungle_world_sapling.json
+rename to src/main/resources/data/yggdrasil/loot_table/blocks/jungle_world_sapling.json
+index a4fa117..4e2626c 100644
+--- a/src/main/resources/data/worldtree/loot_table/blocks/jungle_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/loot_table/blocks/jungle_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"worldtree:jungle_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
++{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yggdrasil:jungle_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
+diff --git a/src/main/resources/data/worldtree/loot_table/blocks/oak_world_sapling.json b/src/main/resources/data/yggdrasil/loot_table/blocks/oak_world_sapling.json
+similarity index 65%
+rename from src/main/resources/data/worldtree/loot_table/blocks/oak_world_sapling.json
+rename to src/main/resources/data/yggdrasil/loot_table/blocks/oak_world_sapling.json
+index c618e3e..f0e5b76 100644
+--- a/src/main/resources/data/worldtree/loot_table/blocks/oak_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/loot_table/blocks/oak_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"worldtree:oak_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
++{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yggdrasil:oak_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
+diff --git a/src/main/resources/data/worldtree/loot_table/blocks/spruce_world_sapling.json b/src/main/resources/data/yggdrasil/loot_table/blocks/spruce_world_sapling.json
+similarity index 65%
+rename from src/main/resources/data/worldtree/loot_table/blocks/spruce_world_sapling.json
+rename to src/main/resources/data/yggdrasil/loot_table/blocks/spruce_world_sapling.json
+index fc797c2..65b0ec0 100644
+--- a/src/main/resources/data/worldtree/loot_table/blocks/spruce_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/loot_table/blocks/spruce_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"worldtree:spruce_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
++{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yggdrasil:spruce_world_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
+diff --git a/src/main/resources/data/worldtree/loot_table/blocks/yggdrasil_sapling.json b/src/main/resources/data/yggdrasil/loot_table/blocks/yggdrasil_sapling.json
+similarity index 65%
+rename from src/main/resources/data/worldtree/loot_table/blocks/yggdrasil_sapling.json
+rename to src/main/resources/data/yggdrasil/loot_table/blocks/yggdrasil_sapling.json
+index d07978b..f0bc876 100644
+--- a/src/main/resources/data/worldtree/loot_table/blocks/yggdrasil_sapling.json
++++ b/src/main/resources/data/yggdrasil/loot_table/blocks/yggdrasil_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"worldtree:yggdrasil_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
++{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yggdrasil:yggdrasil_sapling"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}
+diff --git a/src/main/resources/data/worldtree/recipe/birch_world_sapling.json b/src/main/resources/data/yggdrasil/recipe/birch_world_sapling.json
+similarity index 56%
+rename from src/main/resources/data/worldtree/recipe/birch_world_sapling.json
+rename to src/main/resources/data/yggdrasil/recipe/birch_world_sapling.json
+index a11e1d0..452462c 100644
+--- a/src/main/resources/data/worldtree/recipe/birch_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/recipe/birch_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:birch_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"worldtree:birch_world_sapling","count":1}}
++{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:birch_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"yggdrasil:birch_world_sapling","count":1}}
+diff --git a/src/main/resources/data/worldtree/recipe/cherry_world_sapling.json b/src/main/resources/data/yggdrasil/recipe/cherry_world_sapling.json
+similarity index 55%
+rename from src/main/resources/data/worldtree/recipe/cherry_world_sapling.json
+rename to src/main/resources/data/yggdrasil/recipe/cherry_world_sapling.json
+index d512f37..5162da3 100644
+--- a/src/main/resources/data/worldtree/recipe/cherry_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/recipe/cherry_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:cherry_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"worldtree:cherry_world_sapling","count":1}}
++{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:cherry_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"yggdrasil:cherry_world_sapling","count":1}}
+diff --git a/src/main/resources/data/worldtree/recipe/jungle_world_sapling.json b/src/main/resources/data/yggdrasil/recipe/jungle_world_sapling.json
+similarity index 55%
+rename from src/main/resources/data/worldtree/recipe/jungle_world_sapling.json
+rename to src/main/resources/data/yggdrasil/recipe/jungle_world_sapling.json
+index d408a43..a738f4c 100644
+--- a/src/main/resources/data/worldtree/recipe/jungle_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/recipe/jungle_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:jungle_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"worldtree:jungle_world_sapling","count":1}}
++{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:jungle_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"yggdrasil:jungle_world_sapling","count":1}}
+diff --git a/src/main/resources/data/worldtree/recipe/oak_world_sapling.json b/src/main/resources/data/yggdrasil/recipe/oak_world_sapling.json
+similarity index 71%
+rename from src/main/resources/data/worldtree/recipe/oak_world_sapling.json
+rename to src/main/resources/data/yggdrasil/recipe/oak_world_sapling.json
+index bb61d42..29c64fd 100644
+--- a/src/main/resources/data/worldtree/recipe/oak_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/recipe/oak_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:oak_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"worldtree:oak_world_sapling","count":1}}
++{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:oak_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"yggdrasil:oak_world_sapling","count":1}}
+diff --git a/src/main/resources/data/worldtree/recipe/spruce_world_sapling.json b/src/main/resources/data/yggdrasil/recipe/spruce_world_sapling.json
+similarity index 55%
+rename from src/main/resources/data/worldtree/recipe/spruce_world_sapling.json
+rename to src/main/resources/data/yggdrasil/recipe/spruce_world_sapling.json
+index b8f64da..e4e61c6 100644
+--- a/src/main/resources/data/worldtree/recipe/spruce_world_sapling.json
++++ b/src/main/resources/data/yggdrasil/recipe/spruce_world_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:spruce_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"worldtree:spruce_world_sapling","count":1}}
++{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:spruce_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"yggdrasil:spruce_world_sapling","count":1}}
+diff --git a/src/main/resources/data/worldtree/recipe/yggdrasil_sapling.json b/src/main/resources/data/yggdrasil/recipe/yggdrasil_sapling.json
+similarity index 55%
+rename from src/main/resources/data/worldtree/recipe/yggdrasil_sapling.json
+rename to src/main/resources/data/yggdrasil/recipe/yggdrasil_sapling.json
+index 97f3a24..efa16a9 100644
+--- a/src/main/resources/data/worldtree/recipe/yggdrasil_sapling.json
++++ b/src/main/resources/data/yggdrasil/recipe/yggdrasil_sapling.json
+@@ -1 +1 @@
+-{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:dark_oak_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"worldtree:yggdrasil_sapling","count":1}}
++{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SSS","SGS","SSS"],"key":{"S":{"item":"minecraft:dark_oak_sapling"},"G":{"item":"minecraft:golden_apple"}},"result":{"id":"yggdrasil:yggdrasil_sapling","count":1}}
+-- 
+2.43.0
+

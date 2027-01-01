@@ -18,6 +18,7 @@ public final class TreeData extends SavedData {
 
     static TreeData get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(
+                // File name from before the rename. Changing it would make every planted tree stop growing.
                 new SavedData.Factory<>(TreeData::new, TreeData::load), "worldtree_trees");
     }
 

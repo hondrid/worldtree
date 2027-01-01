@@ -91,7 +91,7 @@ public final class TreeEffects {
     static void tierUp(ServerLevel level, WorldTree tree) {
         PacketDistributor.sendToPlayersInDimension(level, new TierUp(tree.origin, tree.species, tree.tier));
         if (tree.isMature()) {
-            Component message = Component.translatable("message.worldtree.awakened");
+            Component message = Component.translatable("message.yggdrasil.awakened");
             level.players().forEach(player -> player.sendSystemMessage(message));
         }
     }

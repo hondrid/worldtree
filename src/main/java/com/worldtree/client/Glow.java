@@ -19,11 +19,11 @@ final class Glow {
     /** Gives access to the protected render states. */
     private static final class Types extends RenderType {
         /** Covers what is behind it, so it shows on pale bark too. */
-        static final RenderType SOLID = create("worldtree_veins", RENDERTYPE_LIGHTNING_SHADER, TRANSLUCENT_TRANSPARENCY);
+        static final RenderType SOLID = create("yggdrasil_veins", RENDERTYPE_LIGHTNING_SHADER, TRANSLUCENT_TRANSPARENCY);
         /** Adds light to what is behind it. */
-        static final RenderType LIGHT = create("worldtree_light", RENDERTYPE_LIGHTNING_SHADER, LIGHTNING_TRANSPARENCY);
+        static final RenderType LIGHT = create("yggdrasil_light", RENDERTYPE_LIGHTNING_SHADER, LIGHTNING_TRANSPARENCY);
         /** The same, but it shines through fog. */
-        static final RenderType AURA = create("worldtree_aura", POSITION_COLOR_SHADER, LIGHTNING_TRANSPARENCY);
+        static final RenderType AURA = create("yggdrasil_aura", POSITION_COLOR_SHADER, LIGHTNING_TRANSPARENCY);
 
         private static RenderType create(String name, ShaderStateShard shader, TransparencyStateShard blending) {
             return create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1 << 16, false, false,
